@@ -1,0 +1,54 @@
+/* 立体表盘在正文后方。定位环与触点不受表盘渐隐蒙版影响。 */
+.detail {
+  --brass:color-mix(in srgb,#c17b1b 78%,var(--accent));
+  --wire:color-mix(in srgb,#92510c 72%,var(--accent));
+}
+.dark .detail {
+  --brass:color-mix(in srgb,#ffcb72 84%,var(--accent));
+  --wire:color-mix(in srgb,#ffe0a0 77%,var(--accent));
+}
+.detail .sky {transform:translate(-50%,-50%);transition:none}
+.detail .probe {
+  display:block;position:absolute;inset:0;z-index:-1;width:100%;height:100%;
+  pointer-events:none;overflow:hidden;color:var(--wire);
+}
+.detail .beacon .tether {
+  stroke:var(--wire);stroke-width:1.12;stroke-dasharray:3 3;
+  stroke-linecap:round;vector-effect:non-scaling-stroke;
+  animation:relay 1.1s infinite linear;
+}
+.detail .beacon .spark {stroke:var(--graph)}
+.detail .probe .echo {color:var(--brass)}
+.detail .probe .echo * {vector-effect:non-scaling-stroke}
+.detail .probe .reticle {stroke-linecap:round}
+.detail .sky .orbit-trail {stroke:var(--brass);animation-duration:23s}
+.detail .sky .rotor {animation-duration:27s}
+.detail .sky .scan-draw {animation-duration:98s}
+@keyframes relay {to{stroke-dashoffset:-36}}
+@media(max-width:970px){
+  .detail .beacon .spark {stroke-width:1.3}
+}
+@media(max-width:700px){
+  .detail .beacon .spark {stroke-width:1.7}
+  .detail .probe .reticle {stroke-width:1.2}
+  .detail .beacon .tether {stroke-width:.86}
+}
+.detail.orbit-paused .sky * {animation-play-state:paused!important}
+.detail:is(.still,.orbit-paused) .probe {display:none}
+@media(prefers-reduced-motion:reduce){
+  .detail .probe {display:none}
+  .detail .sky * {animation:none!important}
+}
+/* 在导航与页码附近压低轨道亮度，保持文字轮廓清楚。 */
+.detail .head:before,.detail .base:before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  right:calc(var(--margin) * -1);bottom:-32px;height:115px;width:min(470px,62vw);
+  background:radial-gradient(ellipse at 64% 54%,var(--sheet) 0%,color-mix(in srgb,var(--sheet) 76%,transparent) 34%,transparent 72%);
+}
+.detail .head:before{right:0;bottom:-36px}
+.detail .base:before{width:min(360px,62vw);bottom:-38px}
+@media(max-width:700px){
+  .detail .head:before{height:90px;width:80vw;bottom:-30px}
+  .detail .base:before{display:none}
+}
+

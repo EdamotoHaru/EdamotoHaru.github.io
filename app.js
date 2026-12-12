@@ -7,7 +7,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pad=n=>String(n).padStart(2,'0');
 const uid=()=>crypto.randomUUID();
 const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?Math.ceil(n/1024)+' KiB':n+' B';
-const names={link:'链接',note:'笔记',file:'附件',image:'图片'};
+const names={link:'链接',note:'图文',file:'附件',image:'图片'};
 const paths={
  search:'M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -49,6 +49,7 @@ function toast(msg) {
   if(target===notice) timer=setTimeout(()=>{notice.textContent=''},3400);
 }
 function modal(title,body,foot='',extra='') {
+  clearComposer();
   if(objectUrl) URL.revokeObjectURL(objectUrl);
   objectUrl=null;
   dlg.className=extra;
@@ -58,7 +59,7 @@ function modal(title,body,foot='',extra='') {
   (focus||$('button',dlg))?.focus();
   $('.modal-b',dlg).scrollTop=0;
 }
-function close(){files=[];pendingRestore=null;dlg.close();if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;dlg.replaceChildren()}
+function close(){clearComposer();files=[];pendingRestore=null;dlg.close();if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;dlg.replaceChildren()}
 function time(){
   const el=$('#time');
   if(el) el.textContent=new Date().toLocaleTimeString('en-GB',{hour12:false});
@@ -76,7 +77,12 @@ function footer(progress) {
     <a class="github" aria-label="GitHub" target="_blank" rel="noopener noreferrer" href="https://github.com/EdamotoHaru">${svg('github',22)}<span>GitHub</span></a>
     <div class="status"><div class="clock"><small>LOCAL TIME</small><time id="time"></time></div>${icon('theme',dark?'sun':'moon',dark?'切换到浅色':'切换到深色')}</div></footer>`;
 }
-let rack=null,entryIndex=0,screenUrl=null;
+let rack=null,entryIndex=0;
+const writer=ArticleTools({esc,svg,btn,size,download});
+const pageAssets=writer.urls(),modalAssets=writer.urls();
+let composer;
+function clearComposer(){composer?.destroy();composer=null;modalAssets.clear()}
+function dismiss(){if(!composer?.protect())close()}
 paths.expand='M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
 paths.reduce='M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6';
 const fullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
@@ -142,11 +148,11 @@ function directory(){
 function pageBody(e,b){
   if(!e)return '<article class="document"><h1>'+esc(b.name)+'</h1><p>暂无公开内容</p></article>';
   const link=e.type==='link'?`<a class="visit" target="_blank" rel="noopener noreferrer" href="${esc(new URL(e.url).href)}">${svg('link',17)} ${esc(new URL(e.url).host)}</a>`:'';
-  if(e.type==='image')screenUrl=URL.createObjectURL(e.blob);
+
   return `<article class="document">
     <h1>${esc(e.title)}</h1>
-    ${e.type==='image'?`<button class="zoom" data-a="read" data-id="${e.id}"><img class="image" src="${screenUrl}" alt="${esc(e.title)}"></button>`:''}
-    <div class="prose">${Reader.render(e.body)}</div>${link}
+    ${e.type==='image'?`<button class="zoom" data-a="read" data-id="${e.id}"><img class="image" src="${pageAssets.url(e.blob)}" alt="${esc(e.title)}"></button>`:''}
+    <div class="prose">${writer.body(e,pageAssets)}</div>${link}
     ${e.blob?btn('download',svg('download',17)+' '+esc(e.filename||e.title)+' · '+size(e.blob.size),'visit',e.id):''}
   </article>`;
 }
@@ -166,7 +172,7 @@ function detail(){
   </main>`;
 }
 const clampIndex=(i,n)=>Math.max(0,Math.min(i,n-1));
-function releaseUrl(){if(screenUrl)URL.revokeObjectURL(screenUrl);screenUrl=null}
+function releaseUrl(){pageAssets.clear()}
 function contents(){
   const b=findBoard(filter),items=rowsOf(filter);
   modal(b.name,items.map((e,i)=>btn('chapter',`<small>${pad(i+1)}</small><b>${esc(e.title)}</b><small>${names[e.type]}</small>`,'dir-row'+(i===entryIndex?' chosen':''),i)).join('')||'<p>暂无内容</p>',btn('directory','其他板块','outline'));
@@ -179,6 +185,8 @@ function paging(index,animate=false){
   box.scrollTo({left:turnIndex*step,behavior:animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
   const b=rowsOf(filter),sheets=b.length>1?pad(entryIndex+1)+' · ':'';
   $('#pagination').textContent=sheets+pad(turnIndex+1)+' / '+pad(totalPages);
+  $('[data-a=page-previous]').disabled=turnIndex===0&&entryIndex===0;
+  $('[data-a=page-next]').disabled=turnIndex===totalPages-1&&entryIndex>=b.length-1;
   $('.leaf').classList.toggle('short',totalPages===1);
   const article=$('.document');
   box.style.setProperty('--inset',totalPages===1?Math.max(0,(box.clientHeight-article.getBoundingClientRect().height)*.45)+'px':'0px');
@@ -192,15 +200,15 @@ function bindReading(){
   readingObserver.observe(box);
   document.fonts.ready.then(()=>{if(page.isConnected)paging(turnIndex)});
   page.addEventListener('load',()=>paging(turnIndex),true);
-  page.addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null},{passive:true});
+  page.addEventListener('touchstart',e=>{touch=e.touches.length===1&&e.target.closest('.leaf')?e.touches[0]:null},{passive:true});
   page.addEventListener('touchend',e=>{
-    if(!touch||e.touches.length||e.target.closest('pre'))return;
+    if(!touch||e.touches.length||e.target.closest('pre,button,a')||getSelection()?.toString())return;
     const t=e.changedTouches[0],dx=t.clientX-touch.clientX,dy=t.clientY-touch.clientY;
     if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.45)turn(dx<0?1:-1);
     touch=null;
   },{passive:true});
   page.addEventListener('wheel',e=>{
-    if(e.ctrlKey||e.metaKey||dlg.open||e.target.closest('pre'))return;
+    if(e.ctrlKey||e.metaKey||dlg.open||document.querySelector('.loupe[open]')||e.target.closest('pre'))return;
     const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
     if(!delta)return;
     e.preventDefault();
@@ -210,11 +218,6 @@ function bindReading(){
     wheel+=delta*(e.deltaMode?24:1);
     if(Math.abs(wheel)>45){turn(Math.sign(wheel));wheel=NaN}
   },{passive:false});
-  page.addEventListener('click',e=>{
-    if(e.target.closest('button,a,pre')||getSelection()?.toString())return;
-    if(e.clientX<innerWidth*.16)turn(-1);
-    else if(e.clientX>innerWidth*.63)turn(1);
-  });
 }
 function chapter(i,last=false){
   const rows=rowsOf(filter);entryIndex=clampIndex(Number(i),rows.length);
@@ -230,12 +233,6 @@ function turn(dir){
   }
   const nextEntry=entryIndex+dir;
   if(nextEntry>=0&&nextEntry<rowsOf(filter).length){chapter(nextEntry,dir<0);return}
-  const boards=data().boards;
-  if(boards.length===1)return;
-  selected=(selected+dir+boards.length)%boards.length;
-  const id=boards[selected].id;
-  entryIndex=dir<0?Math.max(0,rowsOf(id).length-1):0;
-  restoreTurn=dir<0?Infinity:0;jump('detail',id);
 }
 function fontChange(delta){
   fontStep=Math.max(-2,Math.min(4,fontStep+delta));
@@ -295,11 +292,11 @@ function entriesHTML(items,controls=studio()) {
       <span class="kind">${names[e.type]}</span>
     </button>
     ${controls?icon('edit-entry','edit','编辑内容',e.id)+icon('remove-entry','trash','删除内容',e.id):btn('read',svg('next',15),'icon',e.id,'查看内容')}
-  </div>`).join('')||`<div class="empty">${query?'没有匹配的内容，试试其他关键词。':controls?'这里还没有内容。可以写一篇笔记，或导入文件和链接。':'这里还没有公开内容。'}</div>`;
+  </div>`).join('')||`<div class="empty">${query?'没有匹配的内容，试试其他关键词。':controls?'这里还没有内容。可以写图文，或导入文件和链接。':'这里还没有公开内容。'}</div>`;
 }
 function results() {
   const word=query.trim().toLowerCase();
-  return data().entries.filter(e=>(!filter||filter===e.boardId)&&(!word||[e.title,e.body,e.url,e.filename,findBoard(e.boardId).name].some(s=>s?.toLowerCase().includes(word))));
+  return data().entries.filter(e=>(!filter||filter===e.boardId)&&(!word||[e.title,e.body,e.url,e.filename,findBoard(e.boardId).name,...(e.blocks||[]).flatMap(part=>[part.caption,part.filename,part.body])].some(s=>s?.toLowerCase().includes(word))));
 }
 function library() {
   const d=data(), b=findBoard(filter), rows=results();
@@ -322,7 +319,7 @@ function library() {
     </aside>
     <section class="listing">
       <div class="list-top"><div><small>${esc(b?.subtitle||'CONTENT INDEX')}</small><h1>${esc(b?.name||'全部内容')}</h1></div>
-      ${studio()?`<div class="actions">${btn('new-note',svg('edit',17)+' 写笔记','outline')+btn('import',svg('upload',17)+' 导入内容','solid')}</div>`:`<div class="count"><strong>${pad(rows.length)}</strong><small>条内容</small></div>`}</div>
+      ${studio()?`<div class="actions">${btn('new-note',svg('edit',17)+' 写图文','solid')+btn('import',svg('upload',17)+' 导入内容','outline')}</div>`:`<div class="count"><strong>${pad(rows.length)}</strong><small>条内容</small></div>`}</div>
       <label class="searchbar">${svg('search',18)}<input id="query" type="search" autocomplete="off" aria-label="检索" placeholder="检索标题、正文或链接" value="${esc(query)}"><kbd>/</kbd></label>
       <div id="results">${entriesHTML(rows)}</div>
     </section>
@@ -338,10 +335,11 @@ function inspect(id) {
   const board=findBoard(item.boardId);
   modal(item.title,`<div class="info">${esc(board.name)}　/　${names[item.type]} ${item.blob?'　·　'+size(item.blob.size):''}</div>
     ${item.type==='image'?'<img class="image" alt="'+esc(item.title)+'">':''}
-    <article class="prose">${Reader.render(item.body)}</article>
+    <article class="prose"></article>
     ${item.type==='link'?'<a class="ext" rel="noopener noreferrer" target="_blank" href="'+esc(new URL(item.url).href)+'">'+svg('link')+' '+esc(item.url)+'</a>':''}
     ${item.blob?'<div class="filename">'+esc(item.filename)+'</div>':''}`,
     (studio()?btn('edit-entry','编辑','outline',id):'')+(item.blob?btn('download',svg('download',17)+' 下载文件','solid',id):item.type==='link'?'<a class="solid" href="'+esc(new URL(item.url).href)+'" target="_blank" rel="noopener noreferrer">访问链接</a>':btn('close','关闭','solid')),'reading');
+  $('.prose',dlg).innerHTML=writer.body(item,modalAssets);
   if(item.type==='image') { objectUrl=URL.createObjectURL(item.blob);$('.image',dlg).src=objectUrl; }
 }
 function download(blob,name){
@@ -363,13 +361,14 @@ async function commit(next,message) {
 }
 const actions={
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
-  all:()=>jump('list'),studio:edit,search,close,directory,
+  all:()=>jump('list'),studio:edit,search,close:dismiss,directory,
   'focus-board':id=>focusBoard(data().boards.findIndex(b=>b.id===id)),
   prev:()=>focusBoard(selected-1,-1),next:()=>focusBoard(selected+1,1),
   'open-board':openBoard,chapter:id=>chapter(id),fullscreen:toggleFull,contents,motion,
   'page-previous':()=>turn(-1),'page-next':()=>turn(1),smaller:()=>fontChange(-1),larger:()=>fontChange(1),
   'board-filter':id=>{if(id)selected=data().boards.findIndex(b=>b.id===id);jump('list',id)},
   read:inspect,
+  attachment:(id,el)=>writer.open(entryOf(id).blocks,Number(el.dataset.part)),
   download:id=>{const e=entryOf(id);download(new Blob([e.blob],{type:'application/octet-stream'}),e.filename||e.title)},
   theme:()=>{if(screen==='detail')restoreTurn=turnIndex;dark=!dark;try{localStorage.setItem('eh-theme',dark?'dark':'light')}catch{}render()}
 };
@@ -382,7 +381,7 @@ document.addEventListener('click',e=>{
   const button=e.target.closest('[data-a]');
   if(button&&actions[button.dataset.a])dispatch(()=>actions[button.dataset.a](button.dataset.id,button));
 });
-dlg.addEventListener('cancel',e=>{e.preventDefault();if(!busy)close()});
+dlg.addEventListener('cancel',e=>{e.preventDefault();if(!busy)dismiss()});
 document.addEventListener('input',e=>{
   if(e.target.id==='query'){
     query=e.target.value;const rows=results();$('#results').innerHTML=entriesHTML(rows);
@@ -390,6 +389,7 @@ document.addEventListener('input',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
+  if(document.querySelector('.loupe[open]'))return;
   if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||dlg.open||busy)return;
   if(e.key==='Escape'){
     if($('#query')?.value){$('#query').value='';$('#query').dispatchEvent(new Event('input',{bubbles:true}))}
@@ -456,6 +456,12 @@ function boardPicker(current){
 }
 function entryForm(type,item,drop=[]) {
   if(!work.boards.length){boardForm();toast('请先创建一个板块来存放内容。');return}
+  if(type==='note'){
+    modal(item?'编辑图文':'写图文',writer.layout(boardPicker(item?.boardId||filter),item),
+      '<span class="meter"></span>'+cancel+btn('commit-post','保存到本机','solid'),'compose');
+    composer=writer.mount(dlg,item,work.entries,toast,close);
+    return;
+  }
   const id=item?.id||'',isUpload=!item&&type==='file';
   files=drop;
   const tabs=type==='note'||item?'':`<div class="method">${btn('import',svg('file',17)+' 本地文件',isUpload?'active':'')+btn('add-link',svg('link',17)+' 网页链接',isUpload?'':'active')}</div>`;
@@ -465,7 +471,7 @@ function entryForm(type,item,drop=[]) {
     (item?.blob?'<div class="filename">'+esc(item.filename)+' · '+size(item.blob.size)+'</div>':'')+
     `<label class="field">${type==='note'?'正文（支持 Markdown）':'说明（选填）'}<textarea id="body" rows="${type==='note'?10:4}" placeholder="${type==='note'?'写点什么，或直接粘贴内容…':'添加说明…'}">${esc(item?.body)}</textarea></label>`;
   modal(item?'编辑内容':type==='note'?'写笔记':'导入内容',tabs+boardPicker(item?.boardId||filter)+content,
-    cancel+btn(isUpload?'load-files':'save-'+type,isUpload?'导入到本机':'保存到本机','solid',id));
+    (item?btn('compose-from','转为图文','to-post',id):'')+cancel+btn(isUpload?'load-files':'save-'+type,isUpload?'导入到本机':'保存到本机','solid',id));
   if(isUpload)showFiles();
 }
 function showFiles(){
@@ -540,6 +546,23 @@ Object.assign(actions,{
   'remove-entry':id=>removeItem(id,false),'remove-board':id=>removeItem(id,true),
   'delete-entry':id=>commit({...work,entries:work.entries.filter(e=>e.id!==id)},'内容已删除'),
   'delete-board':id=>commit({...work,boards:work.boards.filter(b=>b.id!==id),entries:work.entries.filter(e=>e.boardId!==id)},'板块已删除'),
+  'commit-post':async()=>{
+    const e=composer.value();
+    await addEntries([{...e,id:e.id||uid(),type:'note',updated:Date.now()}]);
+  },
+  'compose-from':id=>{
+    const e=entryOf(id);
+    const blocks=[];
+    if(e.blob)blocks.push({type:e.type,filename:e.filename||e.title,blob:e.blob});
+    if(e.type==='link'){
+      let u;
+      try{u=new URL(val('url'))}catch{}
+      check(u&&['http:','https:'].includes(u.protocol)&&!u.username&&!u.password,'请检查链接地址。');
+      blocks.push({type:'text',body:'['+u.hostname+']('+u.href.replaceAll('(','%28').replaceAll(')','%29')+')'});
+    }
+    blocks.push({type:'text',body:$('#body').value});
+    entryForm('note',{id:e.id,boardId:val('dest'),type:'note',title:val('title'),blocks});
+  },
   'new-note':()=>entryForm('note'),import:()=>entryForm('file'),'add-link':()=>entryForm('link'),
   'edit-entry':id=>entryForm(entryOf(id).type,entryOf(id)),
   'load-files':loadFiles,discard:i=>{files.splice(Number(i),1);showFiles()},
@@ -558,6 +581,11 @@ Object.keys(names).forEach(type=>{actions['save-'+type]=id=>saveEntry(type,id)})
 let choices=null;
 async function sameEntry(x,y){
   if(!y||['id','type','updated','body','url','title','boardId','filename'].some(k=>x[k]!==y[k]))return false;
+  if(x.blocks||y.blocks){
+    if(!x.blocks||!y.blocks||x.blocks.length!==y.blocks.length)return false;
+    for(let i=0;i<x.blocks.length;i++)if(!await sameEntry(x.blocks[i],y.blocks[i]))return false;
+  }
+  if(x.caption!==y.caption)return false;
   if(!x.blob&&!y.blob)return true;
   if(!x.blob||!y.blob||x.blob.size!==y.blob.size)return false;
   const a=new Uint8Array(await x.blob.arrayBuffer()),b=new Uint8Array(await y.blob.arrayBuffer());
@@ -575,9 +603,9 @@ async function choose(){
   }
   const html=work.boards.map(b=>{
     const present=choices.boardIds.includes(b.id);
-    return `<section class="choice"><label class="check board"><input type="checkbox" value="${b.id}" ${present?'checked':''}><b>${esc(b.name)}</b><small>${esc(b.subtitle)}</small></label>${rowsOf(b.id).map(x=>`<label class="check item"><input type="checkbox" value="${x.id}" ${choices.entryIds.includes(x.id)?'checked':''}><span>${esc(x.title)}</span><small>${x.blob?size(x.blob.size):names[x.type]}</small></label>`).join('')}</section>`;
+    return `<section class="choice"><label class="check board"><input type="checkbox" value="${b.id}" ${present?'checked':''}><b>${esc(b.name)}</b><small>${esc(b.subtitle)}</small></label>${rowsOf(b.id).map(x=>`<label class="check item"><input type="checkbox" value="${x.id}" ${choices.entryIds.includes(x.id)?'checked':''}><span>${esc(x.title)}</span><small>${writer.summary(x)||names[x.type]}</small></label>`).join('')}</section>`;
   }).join('');
-  modal('选择公开内容',`<p class="hint">勾选内容时会同时公开所属板块。现有公开内容如有修改，需重新勾选。未选的内容会在下一次发布后从主页移除。</p>
+  modal('选择公开内容',`<p class="hint">勾选图文会一并公开文内的全部图片、附件和所属板块。现有公开内容如有修改，需重新勾选。未选的内容会在下一次发布后从主页移除。</p>
     <div class="summary-box"><b>${esc(work.profile.title)}</b><span>${esc(work.profile.subtitle)}</span><small>主页名称与介绍将一并公开</small></div>${html}`,
     '<span id="total"></span>'+cancel+btn('preview','预览所选','solid'));
   for(const input of all('.check input',dlg)){

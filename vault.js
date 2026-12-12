@@ -24,6 +24,21 @@
       need(image(blob), '图片格式无效，请重新选择图片。');
       return blob;
     }
+    function noteBlock(block) {
+      if (block?.type === 'text') {
+        need(text(block.body), '笔记文字格式无效。');
+        return { type: 'text', body: block.body };
+      }
+      need((block?.type === 'image' || block?.type === 'file') && named(block.filename),
+        '笔记附件类型或文件名无效。');
+      const blob = block.type === 'image' ? picture(block.blob) : decode(block.blob);
+      const item = { type: block.type, filename: block.filename, blob };
+      if (block.caption != null) {
+        need(text(block.caption), '笔记附件说明格式无效。');
+        item.caption = block.caption;
+      }
+      return item;
+    }
     const profile = { title, subtitle, hero: hero == null ? null : picture(hero),
       avatar: avatar == null ? null : picture(avatar) };
     const boardIds = new Set();
@@ -50,6 +65,12 @@
         Number.isSafeInteger(updated) && Math.abs(updated) <= 8640000000000000 &&
         typeof star === 'boolean', '请检查内容标题、类型和更新时间。');
       const item = { id: entry.id, boardId: entry.boardId, title: entry.title, type, star, updated };
+      // 分块笔记只以 blocks 为准，不保留旧正文和已移出笔记的顶层附件。
+      if (type === 'note' && entry.blocks !== undefined) {
+        need(Array.isArray(entry.blocks), '笔记内容格式无效。');
+        item.blocks = Array.from(entry.blocks, noteBlock);
+        return item;
+      }
       for (const key of ['body', 'url', 'filename']) {
         need(entry[key] == null || text(entry[key]));
         if (entry[key] !== undefined) item[key] = entry[key];

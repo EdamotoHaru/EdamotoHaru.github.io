@@ -46,6 +46,30 @@
     return binary;
   }
 
+  function publicText(value) {
+    need(typeof value === 'string');
+    need(!value.trimStart().startsWith('FROST001'), privateFile);
+    return value;
+  }
+
+  function publicBlock(block) {
+    if (block?.type === 'text') return { type: 'text', body: publicText(block.body) };
+    need((block?.type === 'image' || block?.type === 'file') && block.blob);
+    const item = { type: block.type, filename: block.filename, blob: block.blob };
+    if (block.caption != null) item.caption = publicText(block.caption);
+    return item;
+  }
+
+  // 顶层附件和分块笔记中的附件共用大小限制、文件头识别和备份拦截。
+  function* attachments(snapshot) {
+    for (const item of snapshot.entries) {
+      if (item.blob) yield item;
+      if (item.blocks) {
+        for (const block of item.blocks) if (block.blob) yield block;
+      }
+    }
+  }
+
   // 从零构建公开字段，任何未列出的私有字段都不会被序列化。
   function project(data, selection) {
     need(data?.profile && Array.isArray(data.boards) && Array.isArray(data.entries));
@@ -69,11 +93,10 @@
       need(entry && selected.has(entry.boardId));
       const { id, boardId, title, type, updated } = entry;
       const item = { id, boardId, title, type, updated };
-      if (entry.body != null) {
-        need(typeof entry.body === 'string');
-        need(!entry.body.trimStart().startsWith('FROST001'), privateFile);
-        item.body = entry.body;
-      }
+      if (type === 'note' && entry.blocks !== undefined) {
+        need(Array.isArray(entry.blocks));
+        item.blocks = Array.from(entry.blocks, publicBlock);
+      } else if (entry.body != null) item.body = publicText(entry.body);
       if (type === 'link') item.url = entry.url;
       if (type === 'file' || type === 'image') {
         need(entry.blob);
@@ -93,11 +116,12 @@
     // 在读取文件前先校验字段和预计的 Base64 长度，避免为超大附件分配内存。
     await window.Vault.normalize(snapshot);
     let total = 0;
-    for (const item of snapshot.entries) {
-      if (!item.blob) continue;
+    for (const item of attachments(snapshot)) {
       total += 4 * Math.ceil(item.blob.size / 3);
       need(total <= maxBytes, large);
       need(!/\.frost\s*$/i.test(item.blob.name || ''), privateFile);
+    }
+    for (const item of attachments(snapshot)) {
       const bytes = new Uint8Array(await item.blob.arrayBuffer());
       const type = attachmentType(bytes, item.filename, item.type === 'image');
       if (type === binary) item.type = 'file';
@@ -115,8 +139,7 @@
     try { raw = JSON.parse(jsonText); } catch { throw new Error(invalid); }
     need(raw?.version === 1);
     const snapshot = project(raw);
-    for (const item of snapshot.entries) {
-      if (!item.blob) continue;
+    for (const item of attachments(snapshot)) {
       need(typeof item.blob.type === 'string');
       const bytes = fromBase64(item.blob.data);
       const type = attachmentType(bytes, item.filename, item.type === 'image');
