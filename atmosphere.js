@@ -164,12 +164,13 @@ function mount(page,dark,still){
     }
   }
   // 流星交替掠过上缘和下缘，头尾同时渐隐。缩放或切换页面时保留当前时相。
-  function meteor(){
+  const trailX=(index,k)=>w*(index>=2?.59-.72*k:1.16-.81*k);
+  function meteor(pass,progress){
     const tick=(seconds+.82)/6.8;
-    const index=Math.floor(tick)%4,k=(tick%1)*2.35;
+    const index=pass??Math.floor(tick)%4,k=progress??(tick%1)*2.35;
     if(k>=1)return;
     const low=index%2!==0,side=index>=2;
-    const x=w*((side?.59:1.16)-k*(side?.72:.81));
+    const x=trailX(index,k);
     const y=h*((low?(compact?.81:.74):-.048)+k*(low?.289:compact?.244:.34));
     const len=Math.min(w*.245,h*.39,292);
     const color=dark?(side?lilac:mint):gold;
@@ -200,6 +201,47 @@ function mount(page,dark,still){
     ctx.clearRect(0,0,w,h);
     bank(false);bank(true);dust();meteor();
   }
+  // 首页只在流星经过时，短暂照亮同一侧的一段丝线。其余时间不绘制。
+  let timer=0,pass=0,start=null;
+  function glimpse(t){
+    frame=0;
+    if(!enabled())return;
+    if(start===null)start=t;
+    const p=(t-start)/1800;
+    if(p>=1){
+      canvas.style.opacity='0';
+      ctx.clearRect(0,0,w,h);
+      pass=(pass+1)%4;
+      schedule(12000+Math.random()*6000);
+      return;
+    }
+    if(last===null||t-last>=16){
+      if(last!==null)seconds+=Math.min(64,t-last)/1000;
+      last=t;
+      const bottom=pass%2===1;
+      ctx.clearRect(0,0,w,h);
+      bank(bottom);
+      const x=trailX(pass,p);
+      const mask=ctx.createLinearGradient(x-w*.34,0,x+w*.52,0);
+      mask.addColorStop(0,'transparent');
+      mask.addColorStop(.4,'#000');
+      mask.addColorStop(1,'transparent');
+      ctx.save();
+      ctx.globalCompositeOperation='destination-in';
+      ctx.globalAlpha=.76;ctx.fillStyle=mask;ctx.fillRect(0,0,w,h);
+      ctx.restore();
+      meteor(pass,p);
+      canvas.style.opacity=String(sin(PI*p)**2);
+    }
+    frame=requestAnimationFrame(glimpse);
+  }
+  function schedule(delay){
+    start=last=null;
+    timer=setTimeout(()=>{
+      timer=0;
+      if(enabled())frame=requestAnimationFrame(glimpse);
+    },delay);
+  }
   function enabled(){
     return !stopped&&!paused&&!reduce.matches&&!document.hidden&&page.isConnected&&w>0&&h>0;
   }
@@ -216,7 +258,13 @@ function mount(page,dark,still){
   }
   function sync(){
     if(frame)cancelAnimationFrame(frame);
-    last=null;frame=enabled()?requestAnimationFrame(run):0;
+    clearTimeout(timer);
+    last=null;frame=timer=0;
+    // 开档时旧画布会随书架一起淡出，保留交接瞬间的透明度。
+    if(!detail&&!stopped)canvas.style.opacity='0';
+    if(!enabled())return;
+    if(detail)frame=requestAnimationFrame(run);
+    else schedule(4500);
   }
   function resize(){
     if(stopped)return;
@@ -234,7 +282,8 @@ function mount(page,dark,still){
     texture.width=Math.max(160,Math.min(660,Math.round(w*.5)));
     texture.height=Math.max(88,Math.min(206,Math.round(h*.22)));
     pixels=pen.createImageData(texture.width,texture.height);
-    paint();sync();
+    if(detail)paint();
+    if(detail||(!frame&&!timer))sync();
   }
   const observer=new ResizeObserver(resize);
   observer.observe(page);
