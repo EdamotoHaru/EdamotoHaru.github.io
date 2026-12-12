@@ -92,13 +92,16 @@ function fullButton(){
 function tools(){
   return `<div class="tools">${icon('directory','grid','板块目录')}${icon('search','search','内容检索')}${icon('theme',dark?'sun':'moon',dark?'切换到浅色':'切换到深色')}${fullButton()}${mode==='preview'?icon('choose','edit','返回勾选'):icon('studio','edit','工作台')}</div>`;
 }
-function selectText(i){
+function selectText(i,center){
   selected=i;
   const boards=data().boards,b=boards[i];
   if(!b||!$('.readout'))return;
+  // 同一个板块也可能在架子的另一列。给换边留一段余量，避免微动反复切换。
+  const landing=$('.landing');
+  if(center>.58||center<.52)landing.classList.toggle('label-left',center>.58);
   if($('.readout').dataset.active===b.id)return;
   $('.readout').dataset.active=b.id;
-  $('.landing').style.setProperty('--tint',Art.ink(b.cover));
+  landing.style.setProperty('--tint',Art.edgeTint(dark,b.cover));
   // 重用同一组元素。快速掠过书脊时只换字，不让标题、编号和引导线反复淡入。
   $('.digits>span').textContent=pad(i+1);
   $('.readout .file-index small').textContent='FILE　'+String(i+1).padStart(3,'0');
@@ -283,7 +286,7 @@ function render() {
       // 让柔光、流星和丝线随原有开档遮罩一同展开，留在文章与轨道后方。
       $('.diagram',page).insertAdjacentHTML('afterbegin','<canvas class="atmosphere" aria-hidden="true"></canvas>');
     }
-    atmosphere=window.Atmosphere?.mount(page,dark,still);
+    atmosphere=window.Atmosphere?.mount(page,dark,still,home?()=>rack?.origin():null);
   }
   if(home){
     rack=Art.mount($('#field'),d.boards,selected,dark,selectText,i=>openBoard(d.boards[i]?.id));

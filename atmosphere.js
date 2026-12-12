@@ -17,7 +17,7 @@ const stars=Array.from({length:180},(_,i)=>({
   size:i%13===0?2.4+random()*3:.45+random()*.84,upper:i%2===0
 }));
 
-function mount(page,dark,still){
+function mount(page,dark,still,spine){
   const canvas=page.querySelector('.atmosphere'),ctx=canvas?.getContext('2d');
   if(!ctx)return;
   const detail=page.classList.contains('detail');
@@ -197,6 +197,33 @@ function mount(page,dark,still){
     ctx.restore();
     gleam(x,y,unit*6.5,color,a);
   }
+  // 按画面中当前选中书脊的实际长度和倾角折射流光，避免高光悬在已落下的盒子上。
+  function glint(p){
+    const pose=spine?.();
+    if(!pose?.width||!pose.height)return;
+    const q=clamp((p-.1)/.8);
+    const power=(pose.exposure??1)*sin(PI*q)**2;
+    if(power<.003)return;
+    const box=canvas.getBoundingClientRect();
+    const length=pose.width,thickness=pose.height;
+    const x=length*(.5-q)*.91;
+    const color=dark?mix(mint,lilac,.5+.5*cos(q*TAU)):honey;
+    const r=length*.26;
+    ctx.save();
+    ctx.translate(pose.x-box.left,pose.y-box.top);ctx.rotate(pose.angle*PI/180);
+    const highlight=ctx.createLinearGradient(x-r,0,x+r,0);
+    for(const [stop,a] of [[0,0],[.32,.36],[.49,1],[.57,.85],[1,0]]){
+      highlight.addColorStop(stop,tint(a>.8?white:color,a));
+    }
+    ctx.fillStyle=highlight;
+    for(const [y,size,opacity] of [[0,1.23,.18],[0,.48,.65],[.37,.095,.95],[-.44,.078,1]]){
+      ctx.globalAlpha=power*opacity;
+      ctx.fillRect(-length/2,(y-size/2)*thickness,length,thickness*size);
+    }
+    gleam(x,thickness*.36,unit*7.8,color,power);
+    gleam(x-length*.08,-thickness*.39,unit*3.5,dark?ice:gold,power*.94);
+    ctx.restore();
+  }
   function paint(){
     ctx.clearRect(0,0,w,h);
     bank(false);bank(true);dust();meteor();
@@ -230,7 +257,7 @@ function mount(page,dark,still){
       ctx.globalCompositeOperation='destination-in';
       ctx.globalAlpha=.76;ctx.fillStyle=mask;ctx.fillRect(0,0,w,h);
       ctx.restore();
-      meteor(pass,p);
+      meteor(pass,p);glint(p);
       canvas.style.opacity=String(sin(PI*p)**2);
     }
     frame=requestAnimationFrame(glimpse);

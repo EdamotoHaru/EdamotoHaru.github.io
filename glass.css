@@ -3,8 +3,18 @@
 .landing .head h1 small{display:flex;gap:9px;align-items:center;font-size:clamp(9px,.83vw,14px);line-height:1.2;letter-spacing:.14em;font-weight:610}
 .landing .head h1 i{display:block;flex:1;min-width:19px;height:.78em;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 5px,transparent 5px 9px,currentColor 9px 10px,transparent 10px 11px,currentColor 11px 14px,transparent 14px 16px)}
 .landing .head,.detail .head{z-index:4}
-.landing .haze{--h:237,234,229}
-.dark .landing .haze{--h:15,24,29}
+.landing .haze,.departing .haze{--h:237,234,229}
+.dark .landing .haze,.dark .departing .haze{--h:10,20,30}
+.landing .haze:after,.departing .haze:after{display:none}
+.landing .haze,.departing .haze{
+ background:linear-gradient(180deg,rgba(var(--h),.99),rgba(var(--h),.87) 9%,rgba(var(--h),.27) 26%,transparent 40%,transparent 65%,rgba(var(--h),.26) 76%,rgba(var(--h),.97) 100%),
+ radial-gradient(ellipse at 49% 49%,transparent 28%,rgba(var(--h),.47) 84%);
+}
+.landing{--rail:var(--tint,#c68c3a)}
+.landing .leader:before,.landing .leader:after,.landing .folio i{background:var(--rail)}
+.landing .notches .chosen i{background:var(--rail)}
+.landing .leader:before{box-shadow:0 0 0 2px rgba(245,241,226,.38)}
+.dark .landing .leader:before{box-shadow:0 0 9px color-mix(in srgb,var(--rail) 50%,transparent)}
 .atmosphere{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;user-select:none}
 .landing :is(.head h1,.tools,.digits,.transport){position:relative;isolation:isolate}
 .landing :is(.head h1,.tools,.digits,.transport):before{
@@ -51,6 +61,13 @@
  .landing .digits{font-size:2.25rem}
  .landing .readout{top:50%;bottom:auto;transform:translateY(-48%);width:34%}
  .landing .folio{display:none}
+}
+@media(min-width:701px) and (orientation:portrait){
+ .landing .readout{width:min(55vw,360px);top:auto;bottom:18%;transform:none}
+}
+@media(min-width:701px) and (orientation:landscape),(max-height:530px) and (orientation:landscape){
+ .landing.label-left .readout{left:var(--margin);right:auto}
+ .landing.label-left .leader{margin-inline:0 -16%;transform:scaleX(-1)}
 }
 /* 阅读页的图纸始终覆盖视口，正文周边的柔光只压低局部线条亮度。 */
 .detail{
