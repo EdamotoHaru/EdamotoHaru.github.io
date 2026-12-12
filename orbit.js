@@ -11,21 +11,6 @@ function ticks(r,n,major,every,base,stretch=1){
     return `M${fixed(r*x)} ${fixed(r*y*stretch)}l${fixed(len*x)} ${fixed(len*y*stretch)}`;
   });
 }
-function wave(type){
-  // 一束封闭曲线围绕同一轨道缓慢错相。改变主频，生成不同板块的曲线。
-  return series(26,j=>{
-    const a=j/25;
-    const line=series(241,k=>{
-      const u=k*Math.PI/120;
-      const r=194+Math.sin((type+2)*u+3.3*a)*47+26*a;
-      const x=r*Math.cos(u)+Math.cos(2*u-a*2.4)*46;
-      const y=r*Math.sin(u)+Math.sin(3*u+a)*26;
-      return (k?'L':'M')+fixed(x)+' '+fixed(y);
-    });
-    return `<path d="${line}Z" opacity="${.23+a*.25}"/>`;
-  });
-}
-const atlas=new Map();
 const ring=(r,attrs='')=>`<circle r="${r}" ${attrs}/>`;
 const cross=(x,y,r)=>`<path d="M${x-r} ${y}h${r*2}m-${r} -${r}v${r*2}"/>`;
 const star=(x,y,r)=>`<path stroke="none" fill="currentColor" d="M${x-r} ${y}q${r} 0 ${r} -${r}q0 ${r} ${r} ${r}q-${r} 0 -${r} ${r}q0 -${r} -${r} -${r}"/>`;
@@ -64,12 +49,13 @@ function probe(){
     </g>`)}
   </svg>`;
 }
+// 只在本次浏览中记住各板块的底纹，不写入访客内容或个人草稿。
+const faces=new Map();
 function pattern(index) {
   const type=index%4;
-  if(!atlas.has(type))atlas.set(type,wave(type));
   const tilt=[-26,21,-51,8][type];
   return `<div class="diagram" aria-hidden="true">
-    <svg class="sky" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width=".9">
+    <svg class="sky" data-section="${index}" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width=".9">
       <defs><radialGradient id="moon" cx=".28" cy=".2" r=".76"><stop stop-color="#fffdf2"/><stop offset=".38" stop-color="var(--accent)"/><stop offset="1" stop-color="#463f34"/></radialGradient></defs>
       <defs><radialGradient id="auric"><stop stop-color="var(--brass)" stop-opacity=".58"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></radialGradient></defs>
       <g class="plane traces" opacity=".32">
@@ -101,7 +87,7 @@ function pattern(index) {
         <g transform="translate(-334 0)">${ring(13,'fill="var(--sheet)"')}${ring(4,'fill="currentColor"')}</g>
         <circle cy="-334" r="6" fill="var(--accent)" stroke="none"/>
       </g></g>
-      <g class="plane"><g class="guilloche" stroke-width=".76"><g class="revolve lace">${atlas.get(type)}</g></g></g>
+      <g class="plane">${Engraving.markup(faces.get(index)??index)}</g>
       <g class="plane">
       <g opacity=".66">${ring(146)}${ring(140,'stroke-dasharray="2 5"')}${ring(97)}${ring(65,'stroke-dasharray="1 4"')}</g>
       <g class="revolve rotor">${ring(100,'stroke-width="3" stroke-dasharray="28 160 5 58"')}
@@ -128,6 +114,10 @@ function depth(el,svg,enabled) {
   const probe=el.querySelector('.probe'),reticle=probe.querySelector('.reticle');
   const echoes=Array.from(probe.querySelectorAll('.echo'),node=>({node,start:null}));
   const layers=Array.from(svg.querySelectorAll('.plane'));
+  const ornament=svg.querySelector('.guilloche');
+  const loom=Engraving.mount(ornament);
+  const identity={a:1,b:0,h:0,j:1,tx:0,ty:0};
+  let engravingPlane=identity;
   const marks=Array.from(svg.querySelectorAll('.beacon'),node=>({
     node,line:node.querySelector('.tether'),spark:node.querySelector('.spark')
   }));
@@ -174,7 +164,7 @@ function depth(el,svg,enabled) {
     alpha(reticle,power);
     const dx=x.now,dy=y.now;
     const projection=layers.map((layer,i)=>{
-      const d=z[i],turn=gear[i]*(spin.now+dx*13-dy*7)*PI/180;
+      const d=z[i],turn=gear[i]*(spin.now+dx*8-dy*5)*PI/180;
       const c=Math.cos(turn),s=Math.sin(turn);
       // 斜视时近层移得更远，刻度盘沿视线压缩，底图反向偏移。
       const width=1-.14*dx*dx*(.72+d*.28);
@@ -185,6 +175,8 @@ function depth(el,svg,enabled) {
       layer.setAttribute('transform',`matrix(${a} ${b} ${h} ${j} ${tx} ${ty})`);
       return {a,b,h,j,tx,ty};
     });
+    engravingPlane=projection[4];
+    if(loom.step(t,dt,engravingPlane,aimX,aimY,power,!!grab))changing=true;
     marks.forEach(({node,line,spark},i)=>{
       const p=anchors[i],m=projection[p.plane];
       const ax=m.a*p.x+m.h*p.y+m.tx,ay=m.b*p.x+m.j*p.y+m.ty;
@@ -219,14 +211,23 @@ function depth(el,svg,enabled) {
     x.goal=clamp(.47*(2*px/box.width-1)+.8*clamp((px-ox)/scale));
     y.goal=clamp(.55*(2*py/box.height-1)+.74*clamp((py-oy)/scale));
     light.goal=grab||!e.target.closest('button,a,input,select,textarea,.document,.page-switch')?1:0;
+    const u=px-ox,v=py-oy;
+    const spread=Math.min(310*unit,.94*(u>0?box.width-ox:ox));
+    const height=Math.min(280*unit,.89*(v>0?box.height-oy:oy));
+    const position=u/Math.max(1,spread);
+    const across=u<0 ? .64*clamp(position)+.36*u/Math.max(1,ox):position;
+    // 经过正文时只改变整体几何形状，阅读区不显示准星、引线和点击动效。
+    if(light.goal||e.target.closest('.document'))loom.aim(across,v/Math.max(1,height));
+    else loom.home();
     if(grab&&grab.id===e.pointerId){
+      if(Math.hypot(px-grab.x,py-grab.y)>7)grab.dragged=true;
       const angle=Math.atan2(py-oy,px-ox);
       const diff=angle-grab.angle;
       spin.goal=clamp(spin.goal+Math.atan2(Math.sin(diff),Math.cos(diff))*180/PI,85);
       grab.angle=angle;
     }
     clearTimeout(idle);
-    idle=setTimeout(leave,e.pointerType==='touch'?650:2100);
+    if(e.pointerType==='touch'&&!grab)idle=setTimeout(leave,950);
     request();
   }
   function press(e){
@@ -235,14 +236,24 @@ function depth(el,svg,enabled) {
     if(!light.goal)return;
     const echo=echoes[echoIndex++%echoes.length];
     echo.start=performance.now();echo.origin=`${px} ${py}`;
-    grab={id:e.pointerId,angle:Math.atan2(py-oy,px-ox)};
-    spin.v+=px>ox?4:-4;
+    clearTimeout(idle);
+    const u=(px-ox)/unit,v=(py-oy)/unit;
+    loom.strike(echo.start,engravingPlane,u,v);
+    grab={id:e.pointerId,x:px,y:py,angle:Math.atan2(v,u),onFace:Math.hypot(u,v)<443,dragged:false};
+    el.setPointerCapture?.(e.pointerId);
+    spin.v+=px>ox?3:-3;
   }
   function release(e){
-    if(grab?.id===e.pointerId){grab=null;spin.goal=0;request()}
+    if(grab?.id!==e.pointerId)return;
+    if(!grab.dragged&&grab.onFace&&Math.hypot(e.clientX-box.left-grab.x,e.clientY-box.top-grab.y)<=7){
+      loom.cycle();
+      faces.set(Number(svg.dataset.section),Number(ornament.dataset.pattern));
+    }
+    grab=null;spin.goal=0;request();
+    if(e.pointerType==='touch')idle=setTimeout(leave,950);
   }
   function leave(){
-    grab=null;clearTimeout(idle);
+    grab=null;clearTimeout(idle);loom.home();
     x.goal=y.goal=light.goal=spin.goal=0;request();
   }
   function roll(e){
@@ -256,6 +267,7 @@ function depth(el,svg,enabled) {
   function reset(){
     cancelAnimationFrame(frame);clearTimeout(idle);frame=last=0;grab=null;
     [x,y,spin,light].forEach(s=>Object.assign(s,spring()));
+    loom.reset();engravingPlane=identity;
     layers.forEach(layer=>layer.removeAttribute('transform'));
     marks.forEach(({node,line,spark},i)=>{
       put(node,anchors[i].x,anchors[i].y);
@@ -269,7 +281,7 @@ function depth(el,svg,enabled) {
   observer.observe(el);
   el.addEventListener('pointermove',target,options);
   el.addEventListener('pointerdown',press,options);
-  el.addEventListener('pointerleave',leave,options);
+  el.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')leave()},options);
   el.addEventListener('pointercancel',leave,options);
   el.addEventListener('wheel',roll,options);
   window.addEventListener('pointerup',release,options);
