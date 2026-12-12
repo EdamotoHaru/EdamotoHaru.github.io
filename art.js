@@ -20,13 +20,26 @@ function tile(dark,pixel,b,number) {
   function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
   function circle(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()}
   const lit=focus||!dark;
-  const bright=lit?'#fffcf5':'#596369';
+  const bright=lit?'#fffefb':'#93a3a5';
   const accent=ink(b?.cover);
+  // 玻璃内侧的一道反光与外缘错开，半透明端面仍保留盒体厚度。
+  const seam=lit?'#766f673f':'#030c126e';
+  function screw(x,y,r){
+    const d=gradient(x-r,y-r,x+r,y+r,'#756e64','#c6c5be','#fffef5','#b5b1a8');
+    circle(x,y+.7,r+1,lit?'#fffdf5aa':'#8a96976e');
+    circle(x,y,r,d);
+    circle(x,y,r*.76,gradient(x-r,y-r,x+r,y+r,'#494d4e','#888a87','#c4c2ba','#676862'));
+    ctx.save();ctx.translate(x,y);ctx.rotate(.55);
+    rect(-r*.46,-.2,r*.92,1,'#ffffffb8');rect(-r*.46,-.9,r*.92,1,'#434746');
+    ctx.restore();
+  }
   ctx.save();ctx.transform(1,tilt,0,1,0,0);
-  rect(0,0,W,314,focus?gradient(0,0,23,230,'#fffdf1','#ffe2aa','#dfbe89','#c3aa8c'):dark?
-    gradient(0,0,4,136,'#526063','#2d383d','#172326'):gradient(0,0,17,152,'#f7f3ee','#e9e3da','#dfd6cc','#c3b6a5'));
-  rect(0,0,1.5,310,lit?'#ffffff88':'#ffffff21');
-  rect(W-1.5,0,1.5,310,'#4c3c2418');
+  rect(0,0,W,314,focus?gradient(0,0,23,230,'#fffef8','#f8ebce','#dfc59f','#a19685'):dark?
+    gradient(0,0,4,136,'#526063','#2d383d','#172326'):gradient(0,0,17,152,'#f3f0eb','#dddad5','#c6c2bb','#9d9891'));
+  rect(0,0,W,310,gradient(0,0,W,0,'#ffffff56','#ffffff05','#5345360a','#ffffff13','#6a5d4c38'));
+  rect(0,0,1.25,310,lit?'#ffffffbc':'#ffffff21');
+  rect(3,2,.65,310,seam);
+  rect(W-3.4,2,.85,310,'#ffffff75');rect(W-1.2,0,1.2,310,seam);
   rect(0,0,W,1.2,bright);
   if(focus){
     rect(0,1,W,6,accent);
@@ -37,17 +50,21 @@ function tile(dark,pixel,b,number) {
   ctx.restore();
   // 侧面夹层、凹槽和沉头螺钉。
   ctx.save();ctx.transform(1,-slope,0,1,W,W*tilt);
-  rect(0,0,D,314,focus?gradient(0,0,8,215,'#fff8e3','#f6d6a0','#e8c48b','#b6915d'):dark?
-    gradient(0,0,0,100,'#343e40','#1e292b','#0c1518','#101b1e'):
-    gradient(0,0,0,122,'#efe4d6','#d9cbb9','#c8b49b','#b7a48c'));
-  rect(0,0,D,1.3,bright);rect(0,1,1,260,'#ffffff50');
-  rect(0,0,55,300,gradient(0,0,55,0,'#916c471b','#ffffff03'));
-  rect(11,0,17,18,'#382f272b');rect(11.5,0,15,16,lit?'#fffbf2':'#344144');
-  rect(12,16,15,1,'#fff4');
-  rect(37,6,D-65,.8,'#ffffff4d');rect(37,8,D-65,.6,'#5c534419');
-  circle(D-17,16,8,lit?'#ffffffce':'#9e8b67');circle(D-17,16,6.2,gradient(D-22,10,D-12,23,'#736d62','#c9c6bb','#968e81'));
-  circle(D-17,16,4.9,lit?'#e5dfce':'#232c2d');rect(D-20,15.5,6,1,'#837861');
+  rect(0,0,D,314,focus?gradient(0,0,8,215,'#fff8e8','#f0dfc3','#e1c49d','#958571'):dark?
+    gradient(0,0,0,72,'#425053','#263134','#0c1518','#101b1e'):
+    gradient(0,0,0,78,'#d5d1cb','#bbb7b1','#b2aca4','#aaa399'));
+  // 接缝的窄亮边与内层烟灰色投影，在凸起时显出层次。
+  rect(0,0,D,32,gradient(0,0,0,32,'#ffffff32','#fff9ee04','#3d342a24','#4a41360b','#51494000'));
+  rect(0,0,D,1.1,bright);rect(0,1,1,260,'#ffffff74');
+  rect(D-2,1,1,260,'#ffffff69');rect(D-1,1,1,260,seam);
+  rect(0,0,55,300,gradient(0,0,55,0,'#4a423937','#ffffff03'));
+  rect(11,0,17,16,'#382f273d');rect(11.5,0,15,14,lit?'#f9f7f2ae':'#455258');
+  rect(12,13.3,15,.8,'#ffffffd0');
+  rect(37,5,D-65,.8,'#ffffff74');rect(37,6,D-65,.6,'#5c534427');
+  screw(D-15,11,focus?6:4.8);
   if(focus){
+    rect(0,0,D,120,gradient(0,0,D,48,accent+'36',accent+'0b','#fff9e653',accent+'23'));
+    rect(0,114,D,44,gradient(0,114,0,158,'#46392800','#4e39252f','#30281772'));
     rect(36,5,24,5,accent);
     rect(34,22,151,63,'#46351e25');rect(33,21,150,62,'#fffdf5');
     ctx.fillStyle='#232621';ctx.font='bold 18px "Avenir Next",sans-serif';
@@ -57,28 +74,39 @@ function tile(dark,pixel,b,number) {
     ctx.textAlign='right';ctx.fillText((b.subtitle||'ARCHIVE').slice(0,18),171,72,80);
     for(let j=0;j<2;j++){
       const x=j?296:235,y=j?42:86,r=j?20:38;
-      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.lineWidth=13;ctx.strokeStyle='#a47c4c3d';ctx.stroke();
-      ctx.beginPath();ctx.arc(x-1,y-1,r,0,Math.PI*2);ctx.lineWidth=10;ctx.strokeStyle='#fff8e784';ctx.stroke();
-      ctx.beginPath();ctx.arc(x-1,y-1,r-7,.3,3.6);ctx.lineWidth=2;ctx.strokeStyle=accent;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.lineWidth=14;ctx.strokeStyle='#69544245';ctx.stroke();
+      const bead=ctx.createRadialGradient(x-1,y-1,r-6,x-1,y-1,r+6);
+      ['#8e806ca8','#fffef5dd','#fffdf9a5','#ad9b8068'].forEach((color,i)=>bead.addColorStop(i/3,color));
+      ctx.beginPath();ctx.arc(x-1,y-1,r,0,Math.PI*2);ctx.lineWidth=12;ctx.strokeStyle=bead;ctx.stroke();
+      ctx.beginPath();ctx.arc(x-1,y-1,r-8,.3,j?6.59:3.6);ctx.lineWidth=j?4.2:2.3;ctx.strokeStyle=accent;ctx.stroke();
     }
+    rect(0,0,D,114,gradient(118,92,225,58,'#ffffff00','#ffffff10','#ffffff3b','#ffffff05','#ffffff00'));
   }
   ctx.restore();
   ctx.save();ctx.transform(1,-slope,1,tilt,0,0);
-  rect(0,0,D,W,focus?gradient(0,0,0,W,'#fffdfa','#fff4d2','#fffbec'):dark?
-    gradient(0,0,0,W,'#4d5855','#404949','#394243'):
-    gradient(0,0,0,W,'#fffdf6','#faf7f0','#faf8f4'));
-  rect(1,0,D-1,1.1,bright);rect(1,W-1,D-1,.85,bright);
-  rect(1,3,D-2,.58,lit?'#c2b6a747':'#060f1566');
-  rect(1,W-4,D-2,.68,lit?'#c2b6a73d':'#08121877');
-  rect(11,W-3,16,3,lit?'#c6bca8':'#222528');
-  if(focus){rect(0,0,20,W,accent);rect(21,0,3,W,'#ffffffba');rect(D-32,7,19,3,'#59462f7a')}
+  rect(0,0,D,W,focus?gradient(0,0,0,W,'#fffdf9','#fff4d2','#fffbec'):dark?
+    gradient(0,0,0,W,'#536064','#3f4d51','#314043','#465057'):
+    gradient(0,0,0,W,'#f9f7f2','#eeeae5','#f9f8f5','#e2ded7','#fdfbf7'));
+  rect(0,0,D,W,gradient(0,0,D,W,'#ffffff0a','#fffdf97c','#fffbfa12','#503e3113','#fffdf367','#5b514416'));
+  rect(1,0,D-1,1.25,bright);rect(1,W-1,D-1,1.1,bright);
+  rect(1,3,D-2,.82,seam);rect(1,4,D-2,.94,'#ffffff8f');
+  rect(1,W-4,D-2,.88,seam);
+  rect(0,0,1.35,W,bright);rect(D-1.2,0,1.2,W,bright);
+  rect(11,W-3,16,3,lit?'#b5afa7':'#222528');
+  if(focus){
+    rect(0,0,23,W,accent);rect(23,0,3,W,'#ffffffba');
+    rect(26,0,D-26,W,gradient(26,0,D,0,accent+'63',accent+'19',accent+'3e'));
+    rect(26,W-4,D-28,2.2,accent);
+    rect(1,1,D-2,1,'#ffffffbd');
+    rect(D-32,7,19,3,'#59462f7a');
+  }
   ctx.restore();
   return canvas;
 }
 function mount(canvas,boards,selected,dark,change,open) {
   const c=canvas.getContext('2d',{alpha:false});
   const count=boards.length;
-  let cells=[],active,originX,originY,width,height,scale,dpr,normal,focus,frame,last=0,touch,anchor=selected;
+  let cells=[],active,originX,originY,width,height,scale,dpr,normal,focus,frame,last=0,touch,anchor=selected,light;
   const coords=(i,j)=>({x:originX+i*step+j*depth,y:originY+i*step*tilt-j*depth*slope});
   function choose(cell,idx,immediate=false){
     if(!cell||!count)return;
@@ -108,6 +136,13 @@ function mount(canvas,boards,selected,dark,change,open) {
     if(canvas.width===Math.round(w*dpr)&&canvas.height===Math.round(h*dpr)&&normal)return;
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
     originX=width*.5-180;originY=height*.56+93;
+    // 从窗边进入的漫射光，越远的档案盒明度越高、边缘越轻。
+    c.setTransform(dpr*scale,0,0,dpr*scale,0,0);
+    light=c.createLinearGradient(width*.65,0,width*.35,height);
+    light.addColorStop(0,dark?'#101b1eb0':'#f4f1ecbb');
+    light.addColorStop(.42,dark?'#101b1e00':'#f4f1ec00');
+    light.addColorStop(.62,'#201e1b00');
+    light.addColorStop(1,dark?'#040c10aa':'#43393140');
     normal=tile(dark,dpr*scale);cells=[];
     for(let j=Math.ceil((width+height/slope)/depth);j>=-Math.ceil((width+height/slope)/depth);j--){
       const from=Math.floor((-originX-j*depth-D-W)/step);
@@ -154,10 +189,11 @@ function mount(canvas,boards,selected,dark,change,open) {
         }
       }
     }
+    c.fillStyle=light;c.fillRect(0,0,width,height);
     if(active){
       const x=active.x+D*.5,y=active.y-active.h-27;
       const glow=c.createRadialGradient(x,y,0,x,y,dark?480:400);
-      glow.addColorStop(0,dark?'#f7b44436':'#ffbd5022');glow.addColorStop(1,'#ecb24300');
+      glow.addColorStop(0,dark?'#f7b44429':'#ffbd5017');glow.addColorStop(1,'#ecb24300');
       c.fillStyle=glow;c.fillRect(0,0,width,height);
       if(dark){
         const v=c.createRadialGradient(x,y,115,x,y,620);
@@ -219,8 +255,25 @@ function mount(canvas,boards,selected,dark,change,open) {
     anchor=index-next.i-next.j;
     choose(next,index);
   }
+  // 将当前实际绘制的斜书脊换算为视口中的中心、长边、法向厚度与倾角。
+  function origin(){
+    if(!active||!focus)return null;
+    const box=canvas.getBoundingClientRect();
+    const sx=box.width*dpr*scale/canvas.width,sy=box.height*dpr*scale/canvas.height;
+    const kx=388*dpr*scale/focus.width,ky=500*dpr*scale/focus.height;
+    const dx=D*kx*sx,dy=-D*slope*ky*sy;
+    const length=Math.hypot(dx,dy);
+    if(!length)return null;
+    return {
+      x:box.left+(active.x-2+(2+(D+W)/2)*kx)*sx,
+      y:box.top+(active.y-active.h+active.offset-174+(174+(W*tilt-D*slope)/2)*ky)*sy,
+      width:length,
+      height:Math.abs(dx*W*tilt*ky*sy-dy*W*kx*sx)/length,
+      angle:Math.atan2(dy,dx)*180/Math.PI
+    };
+  }
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
-  return {next,stop(){observer.disconnect();cancelAnimationFrame(frame)}};
+  return {next,origin,stop(){observer.disconnect();cancelAnimationFrame(frame)}};
 }
 window.Art={ink,mount};
 })();

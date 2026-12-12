@@ -111,6 +111,7 @@ function pattern(index) {
 }
 // 同一套仿射投影既定位表盘，也定位浮在表盘上方的引线端点。
 function depth(el,svg,enabled) {
+  const face=el.querySelector('.case-face'),shine=el.querySelector('.case-shine');
   const probe=el.querySelector('.probe'),reticle=probe.querySelector('.reticle');
   const echoes=Array.from(probe.querySelectorAll('.echo'),node=>({node,start:null}));
   const layers=Array.from(svg.querySelectorAll('.plane'));
@@ -163,6 +164,10 @@ function depth(el,svg,enabled) {
     put(reticle,cx,cy,` rotate(${fixed(120*(1-power)+spin.now*2)}) scale(${grab ? .6 : 1})`);
     alpha(reticle,power);
     const dx=x.now,dy=y.now;
+    if(face&&!el.classList.contains('spread')){
+      face.style.transform=`perspective(1450px) rotateY(${fixed(-8+dx*11)}deg) rotateX(${fixed(3-dy*9)}deg) rotateZ(${fixed(-3+dx*1.6)}deg)`;
+      shine.style.transform=`translateX(${fixed(dx*30+dy*13)}%)`;
+    }
     const projection=layers.map((layer,i)=>{
       const d=z[i],turn=gear[i]*(spin.now+dx*8-dy*5)*PI/180;
       const c=Math.cos(turn),s=Math.sin(turn);
@@ -212,8 +217,9 @@ function depth(el,svg,enabled) {
     y.goal=clamp(.55*(2*py/box.height-1)+.74*clamp((py-oy)/scale));
     light.goal=grab||!e.target.closest('button,a,input,select,textarea,.document,.page-switch')?1:0;
     const u=px-ox,v=py-oy;
-    const spread=Math.min(310*unit,.94*(u>0?box.width-ox:ox));
-    const height=Math.min(280*unit,.89*(v>0?box.height-oy:oy));
+    const embedded=face&&!el.classList.contains('spread');
+    const spread=Math.min((embedded?940:310)*unit,.94*(u>0?box.width-ox:ox));
+    const height=Math.min((embedded?810:280)*unit,.89*(v>0?box.height-oy:oy));
     const position=u/Math.max(1,spread);
     const across=u<0 ? .64*clamp(position)+.36*u/Math.max(1,ox):position;
     // 经过正文时只改变整体几何形状，阅读区不显示准星、引线和点击动效。
@@ -265,6 +271,7 @@ function depth(el,svg,enabled) {
     request();
   }
   function reset(){
+    if(face){face.style.removeProperty('transform');shine.style.removeProperty('transform')}
     cancelAnimationFrame(frame);clearTimeout(idle);frame=last=0;grab=null;
     [x,y,spin,light].forEach(s=>Object.assign(s,spring()));
     loom.reset();engravingPlane=identity;
@@ -287,6 +294,7 @@ function depth(el,svg,enabled) {
   window.addEventListener('pointerup',release,options);
   window.addEventListener('blur',leave,options);
   return {
+    measure(){reset();measure()},
     turn(){spin.v=performance.now()-wheelAt<190?sign*11:8;request()},
     reset,
     stop(){reset();observer.disconnect();listen.abort()}
@@ -332,6 +340,7 @@ function animate(el) {
   reduce.addEventListener('change',preference);
   play();
   return {
+    measure:scene.measure,
     turn(){paused=false;el.classList.remove('orbit-paused');play(true)},
     pause(){paused=true;el.classList.add('orbit-paused');cancelAnimationFrame(frame);scene.reset();draw(568)},
     stop(){stopped=true;cancelAnimationFrame(frame);scene.stop();reduce.removeEventListener('change',preference)}
