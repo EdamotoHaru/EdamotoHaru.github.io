@@ -5,6 +5,15 @@
 .landing .head,.detail .head{z-index:4}
 .landing .haze{--h:237,234,229}
 .dark .landing .haze{--h:15,24,29}
+.atmosphere{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;user-select:none}
+.landing :is(.head h1,.tools,.digits,.transport){position:relative;isolation:isolate}
+.landing :is(.head h1,.tools,.digits,.transport):before{
+ content:"";pointer-events:none;position:absolute;z-index:-1;inset:-58% -32%;
+ background:radial-gradient(ellipse closest-side,rgba(237,234,229,.58) 18%,rgba(237,234,229,.42) 54%,transparent 100%);
+}
+.dark .landing :is(.head h1,.tools,.digits,.transport):before{
+ background:radial-gradient(ellipse closest-side,rgba(12,23,30,.86) 18%,rgba(12,23,30,.69) 54%,transparent 100%);
+}
 .landing .readout{position:absolute;top:51%;right:var(--margin);width:min(29vw,535px);display:block;animation:none;isolation:isolate;text-align:left;padding:12px 0;transform:translateY(-40%);color:inherit}
 .readout:before{position:absolute;content:"";z-index:-1;inset:-100% -60%;background:radial-gradient(ellipse,rgba(240,237,231,.88) 4%,rgba(240,237,231,.57) 35%,transparent 69%);pointer-events:none}
 .dark .readout:before{background:radial-gradient(ellipse,#0c181adc 8%,#0c181a82 40%,transparent 69%)}
@@ -19,7 +28,7 @@
 .file-name strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650;letter-spacing:.03em}
 .file-name svg{transition:transform .26s}
 .readout:hover .file-name svg{transform:translate(3px,-3px)}
-.landing .digits{overflow:hidden;animation:none;pointer-events:none;line-height:1.1}
+.landing .digits{overflow:visible;animation:none;pointer-events:none;line-height:1.1}
 .landing .base{bottom:clamp(40px,7vh,110px)}
 .landing:after{display:none}
 .folio{position:absolute;display:flex;gap:15px;bottom:max(2.95vh,env(safe-area-inset-bottom));inset-inline:var(--margin);align-items:center;pointer-events:none}
@@ -53,9 +62,12 @@
    linear-gradient(115deg,#eeebe4,#f6f4ed 61%,#ece9e2);
 }
 .dark .detail{
- --sheet:#111c20;--graph:#dddcc9;
- background:radial-gradient(ellipse at var(--axis-x) var(--axis-y),color-mix(in srgb,var(--accent) 13%,transparent),transparent 60%),linear-gradient(120deg,#0b161a,#142329 70%,#0e1719);
+ --sheet:#0d1922;--graph:#d0e2de;--brass:#76e5d0;--wire:#9aecf8;
+ background:radial-gradient(ellipse at var(--axis-x) var(--axis-y),#2b5b673b,transparent 60%),linear-gradient(120deg,#08141c,#10212c 70%,#101929);
 }
+.dark .detail .sky{--accent:#7cebd2}
+.dark .detail .guilloche .silk:nth-last-child(7){stroke:#b6adff}
+.dark .detail .scan-draw .rim{stroke:url(#polar-light)}
 .detail .diagram{mask-image:none;opacity:1;contain:paint}
 .detail .drift{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;opacity:.77}
 /* 隐形标尺只测量图纸坐标。绘制区域限制为可见窗口，曲线仍延展到屏幕外。 */

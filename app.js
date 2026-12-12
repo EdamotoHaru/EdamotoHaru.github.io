@@ -114,6 +114,7 @@ function stage(){
   const {boards,profile}=data(),count=boards.length;
   return `<main class="landing">
     <canvas id="field" aria-label="交互档案架"></canvas><div class="haze"></div>
+    <canvas class="atmosphere" aria-hidden="true"></canvas>
     <div class="head"><h1>${esc(profile.title)}<small aria-hidden="true">PERSONAL ARCHIVE<i></i></small></h1>${tools()}</div>
     ${count?btn('open-board','<span class="file-index"><small></small><small></small></span><span class="leader"></span><span class="file-name"><strong></strong>'+svg('diagonal',21)+'</span>','readout',boards[selected].id):''}
     <div class="base">
@@ -141,7 +142,7 @@ function inspectModel(id){
   const i=data().boards.findIndex(b=>b.id===id);
   if(i>=0)Specimen.open(i+1,Art.ink(data().boards[i].cover),dark);
 }
-let orbit=null,readingObserver=null,turnIndex=0,totalPages=1,restoreTurn=0;
+let orbit=null,atmosphere=null,readingObserver=null,turnIndex=0,totalPages=1,restoreTurn=0;
 let fontStep=0,still=false;
 try{fontStep=Math.max(-2,Math.min(4,Number(localStorage.getItem('eh-size'))||0));still=localStorage.getItem('eh-motion')==='pause'}catch{}
 paths.pause='M8 5v14M16 5v14';
@@ -261,11 +262,13 @@ function motion(){
   try{localStorage.setItem('eh-motion',still?'pause':'play')}catch{}
   $('.detail').classList.toggle('still',still);
   $('[data-a=motion]').outerHTML=icon('motion',still?'play':'pause',still?'播放背景动效':'暂停背景动效');
-  if(still)orbit?.pause();else orbit?.turn();
+  if(still){orbit?.pause();atmosphere?.pause()}
+  else {orbit?.turn();atmosphere?.play()}
 }
 
 function render() {
   clearEntry?.();clearEntry=null;
+  atmosphere?.stop();atmosphere=null;
   rack?.stop();rack=null;orbit?.stop();orbit=null;readingObserver?.disconnect();releaseUrl();
   document.documentElement.classList.toggle('dark',dark);
   const d=data(); selected=clampIndex(selected,d.boards.length);
@@ -274,6 +277,14 @@ function render() {
   site.className=(mode==='preview'?'previewing ':'')+(home?'start':reading?'in-case':'subpage');
   site.innerHTML=(home?stage():reading?detail():library())+(mode==='preview'?`<aside class="previewbar"><strong>公开预览</strong><span>尚未发布</span>${btn('choose','返回勾选')}${btn('release','确认发布','solid')}</aside>`:'');
   time();
+  if(home||reading){
+    const page=$('main',site);
+    if(reading){
+      // 让柔光、流星和丝线随原有开档遮罩一同展开，留在文章与轨道后方。
+      $('.diagram',page).insertAdjacentHTML('afterbegin','<canvas class="atmosphere" aria-hidden="true"></canvas>');
+    }
+    atmosphere=window.Atmosphere?.mount(page,dark,still);
+  }
   if(home){
     rack=Art.mount($('#field'),d.boards,selected,dark,selectText,i=>openBoard(d.boards[i]?.id));
   }else if(reading)bindReading();
@@ -283,7 +294,7 @@ function render() {
 }
 function jump(page,board=''){
   const shelf=$('#field');
-  const source=shelf&&page==='detail'?{field:shelf,spine:dlg.open?$('.sample',dlg)?.getBoundingClientRect():rack?.origin()}:null;
+  const source=shelf&&page==='detail'?{field:shelf,glow:$('.landing .atmosphere'),spine:dlg.open?$('.sample',dlg)?.getBoundingClientRect():rack?.origin()}:null;
   if(source)shelf.onpointermove=shelf.onpointerdown=shelf.onpointerup=shelf.onpointercancel=null;
   if(page!=='detail')restoreTurn=0;
   close();filter=board;query='';screen=page;

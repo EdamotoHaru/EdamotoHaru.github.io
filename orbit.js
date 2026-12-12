@@ -82,6 +82,9 @@ function pattern(index) {
     <svg class="sky" data-section="${index}" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width=".9">
       <defs><radialGradient id="moon" cx=".28" cy=".2" r=".76"><stop stop-color="#fffdf2"/><stop offset=".38" stop-color="var(--accent)"/><stop offset="1" stop-color="#463f34"/></radialGradient></defs>
       <defs><radialGradient id="auric"><stop stop-color="var(--brass)" stop-opacity=".58"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></radialGradient></defs>
+      <defs><linearGradient id="polar-light" gradientUnits="userSpaceOnUse" x1="-120" y1="-225" x2="137" y2="225">
+        <stop stop-color="#a59df6"/><stop offset=".31" stop-color="#83d8ff"/><stop offset=".63" stop-color="#67e8c1"/><stop offset="1" stop-color="#8babe9"/>
+      </linearGradient></defs>
       <g class="plane traces" opacity=".32">
         <path d="M-1860 0H1000M0-1050V1040M-1230 695L1350-765M-590-1110L620 1160" stroke-width=".72"/>
         <path d="M-1660 306H-657L-457 106H698M-1490-310H-517L-400-194H880" stroke-dasharray="2 6"/>
@@ -119,7 +122,7 @@ function pattern(index) {
         <circle cx="-98" r="9" stroke="none" fill="url(#moon)"/>${star(0,100,14)}
       </g>
       <g class="scan-draw" stroke-linecap="round">
-        <path stroke-width="1.6"/><path stroke="var(--accent)" stroke-width="3.3"/>
+        <path stroke-width="1.6"/><path class="rim" stroke="var(--accent)" stroke-width="3.3"/>
         <path stroke-width="1.3"/><path stroke-width="1.3"/>
         <path stroke-width="2.5"/><path stroke-width="2.5"/>
         ${series(6,()=>'<circle r="0" fill="currentColor" stroke="none"/>')}

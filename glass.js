@@ -62,6 +62,7 @@
     old.removeAttribute('id');
     rack.append(old);
     rack.insertAdjacentHTML('beforeend','<div class="haze"></div>');
+    if(source.glow)rack.append(source.glow);
     stage.innerHTML=leaves(number,accent,dark);
     stage.prepend(rack);
     page.append(stage);
