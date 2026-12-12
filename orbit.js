@@ -14,11 +14,11 @@ function ticks(r,n,major,every,base,stretch=1){
 const ring=(r,attrs='')=>`<circle r="${r}" ${attrs}/>`;
 const cross=(x,y,r)=>`<path d="M${x-r} ${y}h${r*2}m-${r} -${r}v${r*2}"/>`;
 const star=(x,y,r)=>`<path stroke="none" fill="currentColor" d="M${x-r} ${y}q${r} 0 ${r} -${r}q0 ${r} ${r} ${r}q-${r} 0 -${r} ${r}q0 -${r} -${r} -${r}"/>`;
-// 环上锚点与刻度共用坐标。前景光点独立悬浮，移动后仍能回到锚点。
+// 铆点钉在盘面上，指针只能牵动从铆点引出的线。
 const anchors=[
-  [3,334,26],[3,334,132],[3,334,255],[2,408,59],[2,408,168],[2,408,287],
-  [5,146,32],[5,146,207],[5,146,298]
-].map(([plane,r,a])=>({plane,x:r*Math.cos(a*PI/180),y:r*Math.sin(a*PI/180)}));
+  [334,26],[334,132],[334,255],[408,59],[408,168],[408,287],
+  [146,32],[146,207],[146,298]
+].map(([r,a])=>({x:r*Math.cos(a*PI/180),y:r*Math.sin(a*PI/180)}));
 function signal(){
   return `<g class="signal">
     ${series(anchors.length,i=>`<g class="beacon" transform="translate(${fixed(anchors[i].x)} ${fixed(anchors[i].y)})">
@@ -63,7 +63,7 @@ function divisions(type){
         ${i%2?'':`<path d="${arc(128,.05,.57,0,0)}" stroke-dasharray="13 4 1 3"/>`}
       </g>`)}
     </g>
-    <g class="revolve" opacity=".59">
+    <g class="revolve" opacity=".59" data-period="-232">
       ${ring(69,'stroke-dasharray="1 4 16 2 3 2"')}
       ${series(3,i=>`<g transform="rotate(${i*120+type*18})">
         <path d="${arc(75,.14,.9,0,0)}"/>
@@ -99,14 +99,14 @@ function pattern(index) {
       <g class="plane"><g class="revolve slow">
         ${ring(408,'opacity=".48"')}${ring(398,'opacity=".24" stroke-dasharray="2 6"')}
         <path d="${ticks(410,240,20,5,3)}" opacity=".46"/>
-        <path d="${arc(409,3.45,.53,0,0)}" stroke-width="5" stroke="var(--accent)"/>
+        <path data-period="540" d="${arc(409,3.45,.53,0,0)}" stroke-width="5" stroke="var(--accent)"/>
         <path d="${arc(409,1.2,.23,0,0)}" stroke-width="3"/>
         ${series(8,i=>`<g transform="rotate(${i*45}) translate(408 0)"><circle r="${i%2?2.4:4.4}" fill="currentColor"/>${i%2?'':cross(0,0,13)}</g>`)}
       </g></g>
       <g class="plane"><g class="revolve contra">
         ${ring(334,'opacity=".64"')}${ring(329,'opacity=".5"')}
         <path d="${ticks(340,360,30,5,2.9)}" opacity=".73"/>
-        <path d="${arc(333,1.94,.44,0,0)}" stroke-width="5"/>
+        <path data-period="-430" d="${arc(333,1.94,.44,0,0)}" stroke-width="5"/>
         <path d="${arc(333,4.5,.77,0,0)}" stroke-width="7" stroke-dasharray="1 4"/>
         <g transform="translate(-334 0)">${ring(13,'fill="var(--sheet)"')}${ring(4,'fill="currentColor"')}</g>
         <circle cy="-334" r="6" fill="var(--accent)" stroke="none"/>
@@ -115,7 +115,7 @@ function pattern(index) {
       <g class="plane">
       <g opacity=".66">${ring(146)}${ring(140,'stroke-dasharray="2 5"')}${ring(97)}${ring(65,'stroke-dasharray="1 4"')}</g>
       ${divisions(type)}
-      <g class="revolve rotor">${ring(100,'stroke-width="3" stroke-dasharray="28 160 5 58"')}
+      <g class="revolve rotor" data-period="156">${ring(100,'stroke-width="3" stroke-dasharray="28 160 5 58"')}
         <circle cx="-98" r="9" stroke="none" fill="url(#moon)"/>${star(0,100,14)}
       </g>
       <g class="scan-draw" stroke-linecap="round">
@@ -124,7 +124,7 @@ function pattern(index) {
         <path stroke-width="2.5"/><path stroke-width="2.5"/>
         ${series(6,()=>'<circle r="0" fill="currentColor" stroke="none"/>')}
       </g>
-      <g class="revolve rotor">${ring(27,'stroke-dasharray="25 5 4 8"')}${ring(15)}${cross(0,0,38)}<circle r="6" fill="var(--accent)" stroke="none"/></g>
+      <g class="revolve rotor" data-period="-108">${ring(27,'stroke-dasharray="25 5 4 8"')}${ring(15)}${cross(0,0,38)}<circle r="6" fill="var(--accent)" stroke="none"/></g>
       </g>
       <g class="plane"><g transform="rotate(${tilt-14})"><ellipse rx="708" ry="296" stroke-width=".75" opacity=".78"/>
         <path d="M-692 62 Q-673 96 -634 131" stroke="var(--accent)" stroke-width="2"/>
@@ -134,20 +134,16 @@ function pattern(index) {
     </svg>
   </div>${probe()}`;
 }
-// 同一套仿射投影既定位表盘，也定位浮在表盘上方的引线端点。
+// 一个时钟驱动盘上的稀疏游标与纸面线纹，盘心、刻度和锚点没有指针位移。
 function depth(el,svg,enabled) {
   const probe=el.querySelector('.probe'),reticle=probe.querySelector('.reticle');
   const echoes=Array.from(probe.querySelectorAll('.echo'),node=>({node,start:null}));
-  const layers=Array.from(svg.querySelectorAll('.plane'));
+  const rotors=Array.from(svg.querySelectorAll('[data-period]'),node=>({node,period:Number(node.dataset.period)}));
   const ornament=svg.querySelector('.guilloche');
   const loom=Engraving.mount(ornament);
   const threads=Filaments.mount(el.querySelector('.drift'),Number(svg.dataset.section));
-  const identity={a:1,b:0,h:0,j:1,tx:0,ty:0};
-  let engravingPlane=identity;
-  const marks=Array.from(svg.querySelectorAll('.beacon'),node=>({
-    node,line:node.querySelector('.tether'),spark:node.querySelector('.spark')
-  }));
-  const z=[-.52,-.31,.18,.39,.58,.87,1.15],gear=[-.18,.48,.91,-.68,.6,-.82,-.42];
+  const plane={a:1,b:0,h:0,j:1,tx:0,ty:0};
+  const tethers=Array.from(svg.querySelectorAll('.beacon'),node=>node.querySelector('.tether'));
   const listen=new AbortController(),options={passive:true,signal:listen.signal};
   const clamp=(n,max=1)=>Math.max(-max,Math.min(max,n));
   const ruler=el.querySelector('.dial-bounds');
@@ -163,63 +159,63 @@ function depth(el,svg,enabled) {
   }
   const spring=()=>({now:0,v:0,goal:0});
   const x=spring(),y=spring(),spin=spring(),light=spring();
+  const springs=[x,y,spin,light];
+  let frame=0,last=null,seconds=0,px=0,py=0,cx=0,cy=0,idle=0,grab=null;
+  let active=false,changing=false,echoIndex=0;
+  const alpha=(node,a)=>node.setAttribute('opacity',fixed(clamp(a)));
   function advance(s,dt){
-    s.v+=(s.goal-s.now)*dt*.098;
-    s.v*=Math.pow(.63,dt);
-    s.now+=s.v*dt;
+    if(active){
+      s.v+=(s.goal-s.now)*dt*.098;
+      s.v*=Math.pow(.63,dt);
+      s.now+=s.v*dt;
+    }else{
+      // 归位时取消惯性，约 1.3 秒消去 95% 的位移，不来回弹跳。
+      s.v=0;
+      s.now*=Math.exp(-.039*dt);
+    }
     if(Math.abs(s.v)+Math.abs(s.goal-s.now)<.00055){s.now=s.goal;s.v=0}
     else changing=true;
   }
-  let frame=0,last=0,px=0,py=0,cx=0,cy=0,idle=0,grab=null,changing=false;
-  let wheelAt=0,sign=1,echoIndex=0;
-  const put=(node,tx,ty,suffix='')=>node.setAttribute('transform',`translate(${fixed(tx)} ${fixed(ty)})${suffix}`);
-  const alpha=(node,a)=>node.setAttribute('opacity',fixed(clamp(a)));
-  // 指针移动时才启动计算，惯性消退后保持当前帧。
   function request(){
     if(!frame&&enabled())frame=requestAnimationFrame(update);
   }
   function update(t){
     frame=0;
     if(!enabled())return;
-    const dt=last?Math.min(2,(t-last)/16.67):1;
-    last=t;changing=false;
-    [x,y,spin,light].forEach(s=>advance(s,dt));
+    // 空闲时只动轻量图层。切回标签页不补算后台经过的时间。
+    if(last!==null&&!changing&&t-last<32){request();return}
+    const elapsed=last===null?0:Math.min(50,t-last);
+    last=t;seconds+=elapsed/1000;
+    for(const {node,period} of rotors){
+      node.setAttribute('transform',`rotate(${(360*(seconds%period)/period).toFixed(4)})`);
+    }
+    // 环绕圆盘的雕花只绕自身原点舒展。空闲时复用路径，不重复计算四千多个顶点。
+    plane.a=1+.018*Math.sin(TAU*seconds/29);
+    plane.j=1-.015*Math.sin(TAU*seconds/37);
+    ornament.setAttribute('transform',`scale(${plane.a.toFixed(6)} ${plane.j.toFixed(6)})`);
+    if(changing)interact(t,Math.min(2,elapsed/16.67));
+    threads(x.now,y.now,spin.now,seconds);
+    request();
+  }
+  function interact(t,dt){
+    changing=false;
+    for(const s of springs)advance(s,dt);
     const k=1-Math.pow(.68,dt);
     cx+=(px-cx)*k;cy+=(py-cy)*k;
     const power=Math.max(0,clamp(light.now));
     const aimX=(cx-ox)/unit,aimY=(cy-oy)/unit;
-    put(reticle,cx,cy,` rotate(${fixed(120*(1-power)+spin.now*2)}) scale(${grab ? .6 : 1})`);
-    alpha(reticle,power);
-    const dx=x.now,dy=y.now;
-    threads(dx,dy,spin.now);
-    const projection=layers.map((layer,i)=>{
-      const d=z[i],turn=gear[i]*(spin.now+dx*8-dy*5)*PI/180;
-      const c=Math.cos(turn),s=Math.sin(turn);
-      // 斜视时近层移得更远，刻度盘沿视线压缩，底图反向偏移。
-      const width=1-.14*dx*dx*(.72+d*.28);
-      const height=1-.20*dy*dy*(.74+d*.26);
-      const skew=(dx*.13+dy*.08)*d;
-      const a=c*width,b=s*width,h=c*skew-s*height,j=s*skew+c*height;
-      const tx=d*dx*(small?66:91),ty=d*dy*(small?58:77);
-      layer.setAttribute('transform',`matrix(${a} ${b} ${h} ${j} ${tx} ${ty})`);
-      return {a,b,h,j,tx,ty};
-    });
-    engravingPlane=projection[4];
-    if(loom.step(t,dt,engravingPlane,aimX,aimY,power,!!grab))changing=true;
-    marks.forEach(({node,line,spark},i)=>{
-      const p=anchors[i],m=projection[p.plane];
-      const ax=m.a*p.x+m.h*p.y+m.tx,ay=m.b*p.x+m.j*p.y+m.ty;
-      put(node,ax,ay);
-      const ux=aimX-ax,uy=aimY-ay,dist=Math.hypot(ux,uy);
+    reticle.setAttribute('transform',`translate(${fixed(cx)} ${fixed(cy)}) rotate(${fixed(120*(1-power)+spin.now*2)}) scale(${grab ? .6 : 1})`);
+    alpha(reticle,active?power:power**4);
+    if(loom.step(t,active?dt:dt*.26,plane,aimX,aimY,power,!!grab))changing=true;
+    if(Math.abs(px-cx)+Math.abs(py-cy)>.15)changing=true;
+    tethers.forEach((line,i)=>{
+      const u=aimX-anchors[i].x,v=aimY-anchors[i].y,dist=Math.hypot(u,v);
       const strength=power*Math.max(0,1-dist/(grab?410:324))**1.5;
-      const pull=strength*(grab?1.35:.95);
-      const vx=ux*pull,vy=uy*pull;
-      put(spark,vx,vy,` scale(${fixed(1+strength*.86)})`);
       if(strength>.012){
         const f=Math.max(0,(dist-21/unit)/Math.max(dist,1));
-        line.setAttribute('d',`M0 0L${fixed(vx)} ${fixed(vy)}L${fixed(ux*f)} ${fixed(uy*f)}`);
-        alpha(line,Math.sqrt(strength));
-      } else line.removeAttribute('d');
+        line.setAttribute('d',`M0 0L${fixed(u*f)} ${fixed(v*f)}`);
+        alpha(line,Math.sqrt(strength)*power);
+      }else line.removeAttribute('d');
     });
     echoes.forEach(({node,start},i)=>{
       if(start===null)return;
@@ -229,49 +225,64 @@ function depth(el,svg,enabled) {
       if(u===1)echoes[i].start=null;
       else changing=true;
     });
-    if(changing||Math.abs(px-cx)+Math.abs(py-cy)>.15)request();
-    else last=0;
+  }
+  function home(){
+    if(!active)return;
+    active=false;
+    clearTimeout(idle);
+    if(grab&&el.hasPointerCapture?.(grab.id))el.releasePointerCapture(grab.id);
+    grab=null;
+    loom.home();
+    for(const s of springs)s.goal=0;
+    changing=true;
+  }
+  function settleLater(e){
+    clearTimeout(idle);
+    if(!grab)idle=setTimeout(home,e.pointerType==='touch'?700:1400);
   }
   function target(e){
     if(!enabled()||e.isPrimary===false)return;
+    // 捕获拖动后事件目标会变成整页，用实际命中位置识别进入文字区的那一刻。
+    // 在文字上按下后，即使拖出栏外也要一直留给原生选区，直到松开。
+    const hit=grab?document.elementFromPoint(e.clientX,e.clientY):e.target;
+    if(!hit||hit.closest('.leaf,.head,.base,.unfold,button,a,input,select,textarea,[contenteditable]')||
+       (e.type==='pointermove'&&!grab&&e.buttons)){
+      home();return;
+    }
     const nx=e.clientX-box.left,ny=e.clientY-box.top;
-    if(e.type==='pointermove'&&!grab&&light.goal&&Math.hypot(nx-px,ny-py)<.65)return;
+    if(e.type==='pointermove'&&!grab&&active&&Math.hypot(nx-px,ny-py)<.65)return;
     px=nx;py=ny;
-    if(!light.goal&&light.now<.01){cx=px;cy=py}
-    const scale=unit*363;
-    x.goal=clamp(.47*(2*px/box.width-1)+.8*clamp((px-ox)/scale));
-    y.goal=clamp(.55*(2*py/box.height-1)+.74*clamp((py-oy)/scale));
-    light.goal=grab||!e.target.closest('button,a,input,select,textarea,.document,.page-switch')?1:0;
-    const u=px-ox,v=py-oy;
+    if(!active&&light.now<.01){cx=px;cy=py}
+    active=changing=true;
+    const u=px-ox,v=py-oy,scale=unit*363;
+    x.goal=clamp(.47*(2*px/box.width-1)+.8*clamp(u/scale));
+    y.goal=clamp(.55*(2*py/box.height-1)+.74*clamp(v/scale));
+    light.goal=1;
     const spread=Math.min(310*unit,.94*(u>0?box.width-ox:ox));
     const height=Math.min(280*unit,.89*(v>0?box.height-oy:oy));
     const position=u/Math.max(1,spread);
     const across=u<0 ? .64*clamp(position)+.36*u/Math.max(1,ox):position;
-    // 经过正文时只改变整体几何形状，阅读区不显示准星、引线和点击动效。
-    if(light.goal||e.target.closest('.document'))loom.aim(across,v/Math.max(1,height));
-    else loom.home();
+    loom.aim(across,v/Math.max(1,height));
     if(grab&&grab.id===e.pointerId){
       if(Math.hypot(px-grab.x,py-grab.y)>7)grab.dragged=true;
-      const angle=Math.atan2(py-oy,px-ox);
+      const angle=Math.atan2(v,u);
       const diff=angle-grab.angle;
-      // 穿过圆心时，极小位移也可能产生 180° 角度差。让角速度在中心平滑归零。
-      const gain=Math.max(0,clamp((Math.hypot(px-ox,py-oy)-6)/32));
+      const gain=Math.max(0,clamp((Math.hypot(u,v)-6)/32));
       spin.goal=clamp(spin.goal+gain*Math.atan2(Math.sin(diff),Math.cos(diff))*180/PI,85);
       grab.angle=angle;
     }
-    clearTimeout(idle);
-    if(e.pointerType==='touch'&&!grab)idle=setTimeout(leave,950);
-    request();
+    settleLater(e);
+    return true;
   }
   function press(e){
-    if(!enabled()||e.button!==0||e.isPrimary===false||e.target.closest('.unfold'))return;
-    target(e);
-    if(!light.goal)return;
+    if(e.button!==0||!target(e))return;
+    // 只有从图案起手的拖动才阻止浏览器顺带框选文字。
+    if(e.cancelable)e.preventDefault();
     const echo=echoes[echoIndex++%echoes.length];
     echo.start=performance.now();echo.origin=`${px} ${py}`;
     clearTimeout(idle);
     const u=(px-ox)/unit,v=(py-oy)/unit;
-    loom.strike(echo.start,engravingPlane,u,v);
+    loom.strike(echo.start,plane,u,v);
     grab={id:e.pointerId,x:px,y:py,angle:Math.atan2(v,u),onFace:Math.hypot(u,v)<443,dragged:false};
     el.setPointerCapture?.(e.pointerId);
     spin.v+=px>ox?3:-3;
@@ -282,47 +293,31 @@ function depth(el,svg,enabled) {
       loom.cycle();
       faces.set(Number(svg.dataset.section),Number(ornament.dataset.pattern));
     }
-    grab=null;spin.goal=0;request();
-    if(e.pointerType==='touch')idle=setTimeout(leave,950);
+    grab=null;spin.goal=0;changing=true;
+    settleLater(e);
   }
-  function leave(){
-    grab=null;clearTimeout(idle);loom.home();
-    x.goal=y.goal=light.goal=spin.goal=0;request();
-  }
-  function roll(e){
-    if(!enabled()||e.ctrlKey||e.metaKey||e.target.closest('pre'))return;
-    const delta=(Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX)*(e.deltaMode?24:1);
-    if(!delta)return;
-    wheelAt=performance.now();sign=Math.sign(delta);
-    spin.v=clamp(spin.v+delta*.075,12);
-    request();
-  }
-  function reset(){
-    cancelAnimationFrame(frame);clearTimeout(idle);frame=last=0;grab=null;
-    [x,y,spin,light].forEach(s=>Object.assign(s,spring()));
-    loom.reset();threads();engravingPlane=identity;
-    layers.forEach(layer=>layer.removeAttribute('transform'));
-    marks.forEach(({node,line,spark},i)=>{
-      put(node,anchors[i].x,anchors[i].y);
-      spark.removeAttribute('transform');line.removeAttribute('d');
-    });
+  function pause(){
+    home();
+    cancelAnimationFrame(frame);frame=0;last=null;
     alpha(reticle,0);
+    tethers.forEach(line=>line.removeAttribute('d'));
     echoes.forEach(e=>{e.start=null;alpha(e.node,0)});
   }
   measure();
-  const observer=new ResizeObserver(()=>{measure();leave()});
+  const observer=new ResizeObserver(()=>{measure();home()});
   observer.observe(el);
   el.addEventListener('pointermove',target,options);
-  el.addEventListener('pointerdown',press,options);
-  el.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')leave()},options);
-  el.addEventListener('pointercancel',leave,options);
-  el.addEventListener('wheel',roll,options);
+  el.addEventListener('pointerdown',press,{signal:listen.signal});
+  el.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')home()},options);
+  el.addEventListener('pointercancel',home,options);
+  el.addEventListener('wheel',home,options);
   window.addEventListener('pointerup',release,options);
-  window.addEventListener('blur',leave,options);
+  window.addEventListener('blur',home,options);
   return {
-    turn(){spin.v=performance.now()-wheelAt<190?sign*11:8;request()},
-    reset,
-    stop(){reset();observer.disconnect();listen.abort()}
+    start:request,
+    turn(){home();request()},
+    pause,
+    stop(){pause();observer.disconnect();listen.abort()}
   };
 }
 function animate(el) {
@@ -330,7 +325,7 @@ function animate(el) {
   const paths=scan.querySelectorAll('path'),dots=scan.querySelectorAll('circle');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let frame,stopped=false,paused=el.classList.contains('still');
-  const enabled=()=>!stopped&&!paused&&!reduce.matches&&el.isConnected&&!el.classList.contains('still');
+  const enabled=()=>!stopped&&!document.hidden&&!paused&&!reduce.matches&&el.isConnected&&!el.classList.contains('still');
   const scene=depth(el,svg,enabled);
   function draw(f){
     const a=scanTrack(f),o=scanOrbitTrack(Math.max(543,f));
@@ -348,26 +343,37 @@ function animate(el) {
       dots[i].setAttribute('r',f<544?0:sat.radius*.58);
     });
   }
-  function play(short=false){
-    cancelAnimationFrame(frame);
+  // 首次开档才扫过仪表。翻页和恢复播放都沿用原来的盘面相位。
+  function intro(){
     if(!enabled()){draw(568);return}
-    if(short)scene.turn();
-    const start=performance.now(),from=short?506:487,span=short?900:2100;
+    const start=performance.now();
     function next(t){
       if(!enabled())return;
-      const p=Math.min(1,Math.max(0,(t-start)/span));
-      draw(from+(568-from)*p);
+      const p=Math.min(1,(t-start)/2100);
+      draw(487+(568-487)*p);
       if(p<1)frame=requestAnimationFrame(next);
     }
     next(start);
   }
-  function preference(){scene.reset();play()}
+  function freeze(){
+    cancelAnimationFrame(frame);
+    scene.pause();draw(568);
+  }
+  function preference(){
+    if(enabled())scene.start();
+    else freeze();
+  }
   reduce.addEventListener('change',preference);
-  play();
+  document.addEventListener('visibilitychange',preference);
+  intro();scene.start();
   return {
-    turn(){paused=false;el.classList.remove('orbit-paused');play(true)},
-    pause(){paused=true;el.classList.add('orbit-paused');cancelAnimationFrame(frame);scene.reset();draw(568)},
-    stop(){stopped=true;cancelAnimationFrame(frame);scene.stop();reduce.removeEventListener('change',preference)}
+    turn(){paused=false;el.classList.remove('orbit-paused');scene.turn()},
+    pause(){paused=true;el.classList.add('orbit-paused');freeze()},
+    stop(){
+      stopped=true;cancelAnimationFrame(frame);scene.stop();
+      reduce.removeEventListener('change',preference);
+      document.removeEventListener('visibilitychange',preference);
+    }
   };
 }
 window.Orbit={pattern,animate};
