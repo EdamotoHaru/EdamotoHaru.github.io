@@ -110,8 +110,6 @@ function selectText(i){
   $('.landing').style.setProperty('--step',(i+1)/boards.length*100+'%');
 }
 paths.diagonal='M4 20L20 4M5 4h15v15';
-paths.rosette='M12 2C7 2 6 22 12 22S17 2 12 2ZM2 12C2 7 22 6 22 12S2 17 2 12ZM5 5C9 1 23 15 19 19S1 9 5 5ZM5 19C1 15 15 1 19 5S9 23 5 19Z';
-paths.cube='M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10';
 function stage(){
   const {boards,profile}=data(),count=boards.length;
   return `<main class="landing">
@@ -138,18 +136,10 @@ function openBoard(id){
   selected=i;entryIndex=0;
   jump('detail',id);
 }
-let clearEntry,spread=false;
-function expandDiagram(){
-  const page=$('.detail');if(!page)return;
-  spread=!spread;
-  Glass.expand(page,spread,()=>orbit?.measure());
-  const button=$('[data-a=expand-pattern]');
-  button.querySelector('span').textContent=spread?'收起线纹':'展开线纹';
-  button.setAttribute('aria-pressed',String(spread));
-}
-function inspectModel(){
-  const board=findBoard(filter);if(!board)return;
-  Specimen.open(selected+1,Art.ink(board.cover),dark);
+let clearEntry;
+function inspectModel(id){
+  const i=data().boards.findIndex(b=>b.id===id);
+  if(i>=0)Specimen.open(i+1,Art.ink(data().boards[i].cover),dark);
 }
 let orbit=null,readingObserver=null,turnIndex=0,totalPages=1,restoreTurn=0;
 let fontStep=0,still=false;
@@ -159,9 +149,13 @@ paths.play='M6 4l13 8-13 8Z';
 function directory(){
   const list=data().boards.map((b,i)=>btn('open-board',`<small>${pad(i+1)}</small><b>${esc(b.name)}</b><span>${esc(b.subtitle)}</span><small>${rowsOf(b.id).length} 条</small>`,'dir-row'+(i===selected?' chosen':''),b.id)).join('');
   const b=data().boards[selected];
-  modal('板块目录',`<div class="collection"><div class="sample">${b?CaseArt.draw(selected+1,Art.ink(b.cover),dark):''}</div><div>${list||'<p>暂无板块</p>'}</div></div>`,'<span class="byline">'+esc(data().profile.subtitle)+'</span>'+btn('all','全部内容','solid'),'catalog');
+  modal('板块目录',`<div class="collection">${b?btn('model',CaseArt.draw(selected+1,Art.ink(b.cover),dark),'sample',b.id,'360° 检视'):'<div></div>'}<div>${list||'<p>暂无板块</p>'}</div></div>`,'<span class="byline">'+esc(data().profile.subtitle)+'</span>'+btn('all','全部内容','solid'),'catalog');
   all('.dir-row',dlg).forEach((el,i)=>{
-    el.onmouseenter=()=>{$('.sample',dlg).innerHTML=CaseArt.draw(i+1,Art.ink(data().boards[i].cover),dark)};
+    el.onmouseenter=el.onfocus=()=>{
+      const sample=$('.sample',dlg),board=data().boards[i];
+      sample.dataset.id=board.id;
+      sample.innerHTML=CaseArt.draw(i+1,Art.ink(board.cover),dark);
+    };
   });
 }
 function pageBody(e,b){
@@ -178,14 +172,9 @@ function pageBody(e,b){
 function detail(){
   const b=findBoard(filter),items=rowsOf(b.id);
   entryIndex=clampIndex(entryIndex,items.length);
-  return `<main class="detail ${still?'still':''} ${spread?'spread':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
-    ${Glass.frame(selected+1,Art.ink(b.cover),dark)}
+  return `<main class="detail ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
     ${Orbit.pattern(selected)}
     <div class="head">${btn('home',svg('prev',17)+' '+esc(b.name),'back','', '返回档案架')}${tools()}</div>
-    <div class="view-tools">
-      ${btn('model',svg('cube',16)+' 360° 检视','view-model')}
-      <button data-a="expand-pattern" aria-pressed="${spread}">${svg('rosette',17)}<span>${spread?'收起线纹':'展开线纹'}</span></button>
-    </div>
     <div class="leaf">
       <div class="file-index" aria-hidden="true"><small>FILE　${String(selected+1).padStart(3,'0')}</small><small>${esc(b.subtitle)}</small></div>
       <div id="body-page">${pageBody(items[entryIndex],b)}</div>
@@ -293,17 +282,16 @@ function render() {
   document.title=(studio()?'工作台 · ':mode==='preview'?'预览 · ':'')+d.profile.title+' · 个人主页';
 }
 function jump(page,board=''){
-  const shelf=$('#field'),caseArt=$('.detail:not(.still):not(.spread) .instrument');
-  const source=shelf&&!dlg.open&&page==='detail'?{field:shelf,spine:rack?.origin()}:null;
+  const shelf=$('#field');
+  const source=shelf&&page==='detail'?{field:shelf,spine:dlg.open?$('.sample',dlg)?.getBoundingClientRect():rack?.origin()}:null;
   if(source)shelf.onpointermove=shelf.onpointerdown=shelf.onpointerup=shelf.onpointercancel=null;
   if(page!=='detail')restoreTurn=0;
   close();filter=board;query='';screen=page;
   render();window.scrollTo(0,0);
   if(page==='detail'&&$('.detail')){
-    if(!spread)clearEntry=Glass.entry($('.detail'),source);
-    else clearEntry=Reveal.start($('.detail'),0,420);
+    const detail=$('.detail');
+    clearEntry=source?Glass.entry(detail,source,selected+1,Art.ink(findBoard(board).cover),dark):Reveal.start(detail,0,420);
   }
-  if(page==='home'&&caseArt)Glass.exit($('.landing'),rack?.origin(),caseArt);
 }
 function updateFull(){
   const el=$('[data-a=fullscreen]');
@@ -396,7 +384,7 @@ async function commit(next,message) {
 }
 const actions={
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
-  all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,'expand-pattern':expandDiagram,
+  all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,
   'focus-board':id=>focusBoard(data().boards.findIndex(b=>b.id===id)),
   prev:()=>focusBoard(selected-1,-1),next:()=>focusBoard(selected+1,1),
   'open-board':openBoard,chapter:id=>chapter(id),fullscreen:toggleFull,contents,motion,

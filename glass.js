@@ -1,123 +1,126 @@
 (() => {
   'use strict';
-  // 底座坐标与 CaseArt 的 660 × 490 图纸相同。所有深度变化都在玻璃层上进行，
-  // 保持正文分栏和缩放独立。玻璃的入场和收纳共用同一条路径。
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  const ease='cubic-bezier(.21,.76,.24,1)';
-  const permitted=el=>el && !el.closest('.still') && !reduce.matches && !!el.animate;
-  const center=r=>({x:r.left+r.width/2,y:r.top+r.height/2});
-  function frame(number,color,dark){
-    return `<div class="exhibit" aria-hidden="true">
-      <div class="instrument">
-        <div class="case-face">
-          ${CaseArt.draw(number,color,dark)}
-          <i class="coat"><i class="case-shine"></i></i><i class="diffuser"></i>
-          <svg class="register" viewBox="0 0 660 490" fill="none" stroke="currentColor" stroke-width="1.4">
-            <path class="join" pathLength="1" d="M65 432L594 50"/><path class="join" pathLength="1" d="M594 50L65 432"/>
-            <path class="brackets" d="M42 68V40H70M590 40H617V68M42 405V432H70M590 432H617V405"/>
-            <circle cx="330" cy="241" r="6" fill="var(--accent)" stroke="none"/>
+  const ease='cubic-bezier(.19,.72,.23,1)';
+  const hinge='cubic-bezier(.56,.04,.24,1)';
+  const rectToCenter=({left,top,width,height})=>({x:left+width/2,y:top+height/2,width,height,angle:-3});
+
+  // 不创建正文副本。透明衬页上的蚀刻线翻过以后，看到的就是可操作的阅读页。
+  function leaves(number,accent,dark){
+    const serial=String(number).padStart(3,'0');
+    const circles=Array.from({length:22},(_,i)=>
+      `<ellipse cx="287" cy="239" rx="${156+i*1.5}" ry="${73+i}" transform="rotate(${8.18*i} 287 239)"/>`).join('');
+    return `<div class="lift">
+      <div class="folio-hinge">
+        <div class="book-bed"></div>
+        <div class="film film-grid">
+          <svg viewBox="0 0 660 490" fill="none" stroke="currentColor">
+            <path d="M46 39H596L623 66V450H46ZM287 15V470M20 239H642M90 429L517 18"/>
+            <g opacity=".7">${circles}</g>
+            <circle cx="287" cy="239" r="194" stroke-dasharray="1 9" stroke-width="6"/>
+            <circle cx="287" cy="239" r="183" stroke="var(--accent)" stroke-width="2"/>
           </svg>
+        </div>
+        <div class="film film-index">
+          <span>FILE　${serial}</span><i></i>
+        </div>
+        <div class="archive-lid">
+          <div class="lid-interior"></div>
+          <div class="lid-art">${CaseArt.draw(number,accent,dark)}<i></i></div>
         </div>
       </div>
     </div>`;
   }
-  function flight(rect,spine){
-    const c=center(rect);
-    const sx=spine.width/rect.width,sy=spine.height/rect.height;
-    const dx=spine.x-c.x,dy=spine.y-c.y;
-    const transform=(x,y,a,w,h)=>`translate(${x}px,${y}px) rotate(${a}deg) scale(${w},${h})`;
+  function flight(box,origin){
+    const c=rectToCenter(box);
+    // 从目录进入时用缩略图的外框，从画布进入时用倾斜书脊的实际中点和边长。
+    const p=origin?.width>0?(origin.angle===undefined?rectToCenter(origin):origin):c;
+    const dx=p.x-c.x,dy=p.y-c.y;
+    const sx=p.width/c.width,sy=p.height/c.height;
+    const pose=(x,y,a,w,h)=>`translate(${x}px,${y}px) rotateZ(${a}deg) scale(${w},${h})`;
     return [
-      {offset:0,transform:transform(dx,dy,spine.angle,sx,sy),opacity:.28,easing:'cubic-bezier(.32,.05,.54,.93)'},
-      {offset:.32,transform:transform(dx*.82,dy*.78-rect.height*.16,spine.angle*.63,sx*.78+.24,.52),opacity:1,easing:ease},
-      {offset:1,transform:transform(0,0,0,1,1),opacity:1}
+      {offset:0,transform:pose(dx,dy,p.angle,sx,sy),opacity:.45,easing:'cubic-bezier(.25,.1,.52,.94)'},
+      {offset:.36,transform:pose(dx*.73,dy*.75-c.height*.09,p.angle*.67,sx*.66+.37,sy*.4+.46),opacity:1,easing:ease},
+      {offset:1,transform:pose(0,0,0,1,1),opacity:1}
     ];
   }
-  function entry(page,source) {
-    if(!permitted(page))return;
-    const carrier=page.querySelector('.instrument');
-    const shell=page.querySelector('.case-face');
+  function entry(page,source,number,accent,dark){
+    if(page.classList.contains('still')||reduce.matches||!page.animate)return;
+    const scope=new AbortController(),options={capture:true,passive:true,signal:scope.signal};
     const moves=[];
     const play=(el,frames,duration,delay=0,easing=ease)=>{
-      const animation=el.animate(frames,{duration,delay,easing,fill:'backwards'});
-      moves.push(animation);
-      return animation;
+      const motion=el.animate(frames,{duration,delay,easing,fill:'both'});
+      moves.push(motion);
+      return motion;
     };
-    // 上一帧的画布留在原画幅上淡出，同时将指针实际选中的那一根书脊送往读区。
-    let old=source?.field;
-    function discardCanvas(){
-      if(!old)return;
-      old.remove();
-      old.width=old.height=1;
-      old=null;
-    }
-    if(old){
-      old.removeAttribute('id');
-      old.setAttribute('aria-hidden','true');
-      old.className='departing';
-      page.prepend(old);
-      play(old,[{opacity:.93},{opacity:0,transform:'scale(1.12) translateY(7%)'}],470).onfinish=discardCanvas;
-    }
-    if(source?.spine)play(carrier,flight(carrier.getBoundingClientRect(),source.spine),675,0,'linear');
-    else play(carrier,[{opacity:0,transform:'translateY(6%) scale(.92)'},{opacity:1,transform:'none'}],465);
-    const scanAt=source?.spine?240:30;
-    const clearAt=scanAt+405;
-    play(shell.querySelector('.diffuser'),[
-      {clipPath:'polygon(0 0,100% 0,100% 100%,0 100%)',opacity:1},
-      {clipPath:'polygon(0 100%,100% 112%,100% 100%,0 100%)',opacity:.7}
-    ],530,clearAt);
-    play(shell.querySelector('.register'),[{opacity:0},{opacity:.95,offset:.14},{opacity:.95,offset:.78},{opacity:0}],490,scanAt);
-    for(const line of shell.querySelectorAll('.join')){
-      play(line,[{strokeDashoffset:'.5'},{strokeDashoffset:'0',offset:.49},{strokeDashoffset:'0',offset:.63},{strokeDashoffset:'-.5'}],440,scanAt,'ease-in-out');
-    }
-    const last=play(page.querySelector('.diagram'),[{opacity:0},{opacity:.96}],600,clearAt+60);
-    play(page.querySelector('.leaf'),[{opacity:0},{opacity:1}],290,scanAt+50);
-    play(page.querySelector('.view-tools'),[{opacity:0},{opacity:1}],390,clearAt);
-    const uncover=Reveal.start(page,clearAt,620);
-    const listeners=new AbortController();
+    const stage=document.createElement('div');
+    stage.className='unfold';
+    stage.setAttribute('aria-hidden','true');
+    const rack=document.createElement('div');
+    rack.className='departing';
+    const old=source.field;
+    old.removeAttribute('id');
+    rack.append(old);
+    rack.insertAdjacentHTML('beforeend','<div class="haze"></div>');
+    stage.innerHTML=leaves(number,accent,dark);
+    stage.prepend(rack);
+    page.append(stage);
+    const q=s=>stage.querySelector(s);
+    const lift=q('.lift'),holder=q('.folio-hinge'),box=lift.getBoundingClientRect();
+    const pageBox=page.getBoundingClientRect();
+    const geom=page.querySelector('.diagram');
+    let reveal;
     function finish(){
-      listeners.abort();
-      discardCanvas();
-      moves.splice(0).forEach(move=>move.cancel());
-      uncover();
+      if(scope.signal.aborted)return;
+      scope.abort();
+      stage.remove();
+      moves.splice(0).forEach(a=>a.cancel());
+      old.width=old.height=1;
+      reveal?.();
     }
-    for(const type of ['pointerdown','wheel','keydown','resize','pagehide']){
-      window.addEventListener(type,finish,{capture:true,passive:true,signal:listeners.signal});
+    try{
+      // 第一段，锁定当前书脊，抬起抽出。第二段，封面与两张衬页共用左侧实体铰链。
+      play(rack,[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(9%) scale(.94)'}],540,50);
+      play(lift,flight(box,source.spine),610,0,'linear');
+      play(holder,[
+        {transform:'translateX(0%) rotateX(19deg) rotateY(-15deg) rotateZ(-2deg) scale(1)',easing:ease},
+        {offset:.34,transform:'translateX(0%) rotateX(4deg) rotateY(-9deg) rotateZ(-2deg) scale(1)',easing:hinge},
+        {offset:.61,transform:'translateX(20%) rotateX(2deg) rotateY(-4deg) rotateZ(-1deg) scale(.98)',easing:'cubic-bezier(.42,0,.62,.94)'},
+        {transform:'translateX(0%) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(2.35)'}
+      ],1450,0,'linear');
+      play(q('.lid-art i'),[{transform:'translateX(-98%)'},{transform:'translateX(98%)'}],530,175);
+      const sheets=[['.archive-lid',472,690,10],['.film-index',617,630,5],['.film-grid',742,620,2]];
+      for(const [name,delay,duration,depth] of sheets){
+        play(q(name),[
+          {transform:`translateZ(${depth}px) rotateY(0deg)`},
+          {transform:`translateZ(${depth}px) rotateY(-173deg)`}
+        ],duration,delay,hinge);
+      }
+      // 正文和线条在同一视口内展开，缩放封面不会改变指针对应的图案坐标。
+      const top=100*(box.top-pageBox.top)/pageBox.height;
+      const left=100*(box.left-pageBox.left)/pageBox.width;
+      play(geom,[
+        {opacity:0,clipPath:`inset(${top}% ${left}% ${top}% ${left}%)`},
+        {opacity:1,clipPath:'inset(0%)'}
+      ],630,752,'cubic-bezier(.42,0,.28,1)');
+      // 封面尚未移开时，点击只收起动画，避免误开底下的链接或按钮。
+      play(stage,[{opacity:1},{opacity:0}],390,1060,'ease-in').onfinish=()=>stage.remove();
+      for(const node of page.querySelectorAll('.head,.base')){
+        play(node,[{opacity:0},{opacity:1}],410,1000);
+      }
+      play(page.querySelector('.leaf'),[{opacity:0},{opacity:1}],330,1030);
+      reveal=Reveal.start(page,1210,470);
+      for(const type of ['pointerdown','wheel','keydown','resize','pagehide'])window.addEventListener(type,finish,options);
+      reduce.addEventListener('change',finish,options);
+      document.addEventListener('visibilitychange',finish,options);
+      // 动画结束或用户提前操作都立即释放旧画布与临时图层。
+      const end=window.setTimeout(finish,1710);
+      scope.signal.addEventListener('abort',()=>window.clearTimeout(end),{once:true});
+    }catch(error){
+      finish();
+      console.warn('已跳过档案开合动效',error);
     }
-    reduce.addEventListener('change',finish,{signal:listeners.signal});
-    // 入场后的正常交互不留任何遮罩，也不保留旧画布。
-    last.finished.then(finish,()=>{});
     return finish;
   }
-  function exit(landing,spine,carrier){
-    if(!carrier||!spine||!permitted(landing))return;
-    const node=document.createElement('div');
-    node.className='exhibit stow';
-    node.setAttribute('aria-hidden','true');
-    node.append(carrier);landing.append(node);
-    const back=carrier.animate(flight(carrier.getBoundingClientRect(),spine),{direction:'reverse',duration:480});
-    back.onfinish=back.oncancel=()=>node.remove();
-  }
-  // 同一个表盘从盒内展开。先求两个布局下的圆心，播放期间保留原文章节点及页码。
-  function expand(page,open,measure){
-    const sky=page.querySelector('.sky'),holder=page.querySelector('.diagram');
-    const model=page.querySelector('.instrument');
-    const before=sky.getBoundingClientRect();
-    holder.getAnimations().forEach(a=>a.cancel());
-    model.getAnimations().forEach(a=>a.cancel());
-    page.classList.toggle('spread',open);
-    // 在应用过渡变换之前采样终点，否则悬停和点击会继续使用旧的圆心及缩放。
-    measure();
-    const next=sky.getBoundingClientRect();
-    if(!permitted(page)||!next.width)return;
-    const from=center(before),to=center(next);
-    const bounds=page.getBoundingClientRect();
-    const origin=`${to.x-bounds.left}px ${to.y-bounds.top}px`;
-    holder.animate([
-      {transform:`translate(${from.x-to.x}px,${from.y-to.y}px) scale(${before.width/next.width})`,transformOrigin:origin,opacity:.55},
-      {transform:'none',transformOrigin:origin,opacity:.96}
-    ],{duration:695,easing:ease});
-    model.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.78) rotate(-7deg)'}],
-      {duration:440,direction:open?'normal':'reverse',easing:'ease-in-out'});
-  }
-  window.Glass={frame,entry,exit,expand};
+  window.Glass={entry};
 })();

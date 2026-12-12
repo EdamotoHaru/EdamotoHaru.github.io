@@ -51,10 +51,34 @@ function probe(){
 }
 // 只在本次浏览中记住各板块的底纹，不写入访客内容或个人草稿。
 const faces=new Map();
+// 内圈使用独立的游标和断弧。外圈越过视口时，中心仍能看见层间的相对转动。
+function divisions(type){
+  return `<g class="escapement">
+    <g class="revolve contra" opacity=".66">
+      <path d="${ticks(134,180,15,5,1.8)}"/>
+      ${ring(132,'opacity=".52"')}
+      ${series(6,i=>`<g transform="rotate(${i*60+type*7})">
+        <path d="M119 0H131M123 -2L126 0L123 2M116 0H108"/>
+        <path class="gilt" stroke-width="1.4" d="M129 0H135"/>
+        ${i%2?'':`<path d="${arc(128,.05,.57,0,0)}" stroke-dasharray="13 4 1 3"/>`}
+      </g>`)}
+    </g>
+    <g class="revolve" opacity=".59">
+      ${ring(69,'stroke-dasharray="1 4 16 2 3 2"')}
+      ${series(3,i=>`<g transform="rotate(${i*120+type*18})">
+        <path d="${arc(75,.14,.9,0,0)}"/>
+        <path class="gilt" d="${arc(78,.31,.52,0,0)}" stroke-width="1.3"/>
+        <path d="M57 0H69L75 -6H88M81 -8V-4"/>
+        <circle cx="57" r="2"/><circle cx="57" r="4" stroke-dasharray="2 2"/>
+      </g>`)}
+    </g>
+  </g>`;
+}
 function pattern(index) {
   const type=index%4;
   const tilt=[-26,21,-51,8][type];
   return `<div class="diagram" aria-hidden="true">
+    ${Filaments.markup()}
     <svg class="sky" data-section="${index}" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width=".9">
       <defs><radialGradient id="moon" cx=".28" cy=".2" r=".76"><stop stop-color="#fffdf2"/><stop offset=".38" stop-color="var(--accent)"/><stop offset="1" stop-color="#463f34"/></radialGradient></defs>
       <defs><radialGradient id="auric"><stop stop-color="var(--brass)" stop-opacity=".58"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></radialGradient></defs>
@@ -90,6 +114,7 @@ function pattern(index) {
       <g class="plane">${Engraving.markup(faces.get(index)??index)}</g>
       <g class="plane">
       <g opacity=".66">${ring(146)}${ring(140,'stroke-dasharray="2 5"')}${ring(97)}${ring(65,'stroke-dasharray="1 4"')}</g>
+      ${divisions(type)}
       <g class="revolve rotor">${ring(100,'stroke-width="3" stroke-dasharray="28 160 5 58"')}
         <circle cx="-98" r="9" stroke="none" fill="url(#moon)"/>${star(0,100,14)}
       </g>
@@ -111,12 +136,12 @@ function pattern(index) {
 }
 // 同一套仿射投影既定位表盘，也定位浮在表盘上方的引线端点。
 function depth(el,svg,enabled) {
-  const face=el.querySelector('.case-face'),shine=el.querySelector('.case-shine');
   const probe=el.querySelector('.probe'),reticle=probe.querySelector('.reticle');
   const echoes=Array.from(probe.querySelectorAll('.echo'),node=>({node,start:null}));
   const layers=Array.from(svg.querySelectorAll('.plane'));
   const ornament=svg.querySelector('.guilloche');
   const loom=Engraving.mount(ornament);
+  const threads=Filaments.mount(el.querySelector('.drift'),Number(svg.dataset.section));
   const identity={a:1,b:0,h:0,j:1,tx:0,ty:0};
   let engravingPlane=identity;
   const marks=Array.from(svg.querySelectorAll('.beacon'),node=>({
@@ -164,10 +189,7 @@ function depth(el,svg,enabled) {
     put(reticle,cx,cy,` rotate(${fixed(120*(1-power)+spin.now*2)}) scale(${grab ? .6 : 1})`);
     alpha(reticle,power);
     const dx=x.now,dy=y.now;
-    if(face&&!el.classList.contains('spread')){
-      face.style.transform=`perspective(1450px) rotateY(${fixed(-8+dx*11)}deg) rotateX(${fixed(3-dy*9)}deg) rotateZ(${fixed(-3+dx*1.6)}deg)`;
-      shine.style.transform=`translateX(${fixed(dx*30+dy*13)}%)`;
-    }
+    threads(dx,dy,spin.now);
     const projection=layers.map((layer,i)=>{
       const d=z[i],turn=gear[i]*(spin.now+dx*8-dy*5)*PI/180;
       const c=Math.cos(turn),s=Math.sin(turn);
@@ -217,9 +239,8 @@ function depth(el,svg,enabled) {
     y.goal=clamp(.55*(2*py/box.height-1)+.74*clamp((py-oy)/scale));
     light.goal=grab||!e.target.closest('button,a,input,select,textarea,.document,.page-switch')?1:0;
     const u=px-ox,v=py-oy;
-    const embedded=face&&!el.classList.contains('spread');
-    const spread=Math.min((embedded?940:310)*unit,.94*(u>0?box.width-ox:ox));
-    const height=Math.min((embedded?810:280)*unit,.89*(v>0?box.height-oy:oy));
+    const spread=Math.min(310*unit,.94*(u>0?box.width-ox:ox));
+    const height=Math.min(280*unit,.89*(v>0?box.height-oy:oy));
     const position=u/Math.max(1,spread);
     const across=u<0 ? .64*clamp(position)+.36*u/Math.max(1,ox):position;
     // 经过正文时只改变整体几何形状，阅读区不显示准星、引线和点击动效。
@@ -237,7 +258,7 @@ function depth(el,svg,enabled) {
     request();
   }
   function press(e){
-    if(!enabled()||e.button!==0||e.isPrimary===false)return;
+    if(!enabled()||e.button!==0||e.isPrimary===false||e.target.closest('.unfold'))return;
     target(e);
     if(!light.goal)return;
     const echo=echoes[echoIndex++%echoes.length];
@@ -271,10 +292,9 @@ function depth(el,svg,enabled) {
     request();
   }
   function reset(){
-    if(face){face.style.removeProperty('transform');shine.style.removeProperty('transform')}
     cancelAnimationFrame(frame);clearTimeout(idle);frame=last=0;grab=null;
     [x,y,spin,light].forEach(s=>Object.assign(s,spring()));
-    loom.reset();engravingPlane=identity;
+    loom.reset();threads();engravingPlane=identity;
     layers.forEach(layer=>layer.removeAttribute('transform'));
     marks.forEach(({node,line,spark},i)=>{
       put(node,anchors[i].x,anchors[i].y);
@@ -294,7 +314,6 @@ function depth(el,svg,enabled) {
   window.addEventListener('pointerup',release,options);
   window.addEventListener('blur',leave,options);
   return {
-    measure(){reset();measure()},
     turn(){spin.v=performance.now()-wheelAt<190?sign*11:8;request()},
     reset,
     stop(){reset();observer.disconnect();listen.abort()}
@@ -340,7 +359,6 @@ function animate(el) {
   reduce.addEventListener('change',preference);
   play();
   return {
-    measure:scene.measure,
     turn(){paused=false;el.classList.remove('orbit-paused');play(true)},
     pause(){paused=true;el.classList.add('orbit-paused');cancelAnimationFrame(frame);scene.reset();draw(568)},
     stop(){stopped=true;cancelAnimationFrame(frame);scene.stop();reduce.removeEventListener('change',preference)}

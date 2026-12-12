@@ -65,17 +65,6 @@
 .detail .leaf{touch-action:pan-y pinch-zoom}
 .detail{touch-action:pinch-zoom}
 .detail:is(.still,.orbit-paused) .strand{animation:none}
-@media(min-width:701px) and (max-width:970px){
-  .detail .sky{width:88vw;left:80%}
-}
-@media(max-width:700px){
-  .detail .sky{width:min(108vw,62vh);left:63%;top:19%}
-  .detail .diagram{mask-image:linear-gradient(180deg,#0003,#0006 8%,#000 14%,#000d 19%,#0001 24%,#0001)}
-  .detail:has(.leaf.short) .diagram{mask-image:linear-gradient(180deg,#0003,#0007 8%,#000 14%,#000e 22%,#0006 28%,#0001 34%,#0001)}
-  .detail .head:before{width:100vw;height:76px;bottom:-19px}
-  .detail .guilloche .strand{stroke-width:1.2}
-  .detail .guilloche .silk{stroke-width:2.05}
-}
 @media(prefers-reduced-motion:reduce){
   .detail .guilloche :is(.strand,.glint){animation:none}
 }
