@@ -59,12 +59,9 @@ function basis(kind,bloom){
 function markup(index){
   const paths=Array.from({length:count},(_,i)=>{
     const edge=i===0||i===count-1,hero=i===5||i===16;
-    return `<path class="strand${hero?' silk':''}" id="strand-${i}" pathLength="1000" stroke-linejoin="round" stroke-width="${hero?1.55:edge?1.1:.84}" opacity="${hero ? .87 : edge ? .61 : .46}"/>`;
+    return `<path class="strand${hero?' silk':''}" stroke-linejoin="round" stroke-width="${hero?1.55:edge?1.1:.84}" opacity="${hero ? .87 : edge ? .61 : .46}"/>`;
   }).join('');
-  return `<g class="guilloche" data-pattern="${index%kinds}">${paths}
-    <use href="#strand-5" class="glint"/>
-    <use href="#strand-16" class="glint back-light"/>
-  </g>`;
+  return `<g class="guilloche" data-pattern="${index%kinds}">${paths}</g>`;
 }
 const identity={a:1,b:0,h:0,j:1,tx:0,ty:0};
 function mount(group) {
@@ -72,7 +69,7 @@ function mount(group) {
   let base=Number(group.dataset.pattern);
   let shift=0,opening=.57,xGoal=0,yGoal=.57,grip=0,flutter=0;
   let wave=null;
-  const vertices=new Array(samples);
+  const vertices=new Array(samples),previous=new Array(count);
   // 把指针反投影到雕花层，变形中心就始终在鼠标下方。
   function local(m,x,y){
     const det=m.a*m.j-m.b*m.h;
@@ -112,9 +109,13 @@ function mount(group) {
             x+=dx*hit;y+=dy*hit;
           }
         }
-        vertices[k]=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+        vertices[k]=(k?'L':'M')+x.toFixed(2)+' '+y.toFixed(2);
       }
-      paths[j].setAttribute('d',vertices.join('')+'Z');
+      const path=vertices.join('')+'Z';
+      if(path!==previous[j]){
+        paths[j].setAttribute('d',path);
+        previous[j]=path;
+      }
     }
   }
   function home(){xGoal=0;yGoal=.57}

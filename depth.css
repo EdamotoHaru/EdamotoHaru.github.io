@@ -7,7 +7,6 @@
   --brass:color-mix(in srgb,#ffcb72 84%,var(--accent));
   --wire:color-mix(in srgb,#ffe0a0 77%,var(--accent));
 }
-.detail .sky {transform:translate(-50%,-50%);transition:none}
 .detail .probe {
   display:block;position:absolute;inset:0;z-index:-1;width:100%;height:100%;
   pointer-events:none;overflow:hidden;color:var(--wire);
@@ -15,16 +14,12 @@
 .detail .beacon .tether {
   stroke:var(--wire);stroke-width:1.12;stroke-dasharray:3 3;
   stroke-linecap:round;vector-effect:non-scaling-stroke;
-  animation:relay 1.1s infinite linear;
 }
 .detail .beacon .spark {stroke:var(--graph)}
 .detail .probe .echo {color:var(--brass)}
 .detail .probe .echo * {vector-effect:non-scaling-stroke}
 .detail .probe .reticle {stroke-linecap:round}
-.detail .sky .orbit-trail {stroke:var(--brass);animation-duration:23s}
-.detail .sky .rotor {animation-duration:27s}
-.detail .sky .scan-draw {animation-duration:98s}
-@keyframes relay {to{stroke-dashoffset:-36}}
+.detail .sky .orbit-trail {stroke:var(--brass)}
 @media(max-width:970px){
   .detail .beacon .spark {stroke-width:1.3}
 }
@@ -53,19 +48,8 @@
 }
 
 
-/* 金属丝沿同一根实时重绘的曲线行进，避免固定长度的描边截断高频图案。 */
-.detail .guilloche{animation:none;stroke-dasharray:none}
-.guilloche .strand{animation:unwind 1.45s cubic-bezier(.22,.76,.2,1) backwards;stroke:var(--graph)}
-.guilloche .silk{stroke:var(--brass)}
-.guilloche .glint{stroke-dasharray:16 11 2 971;stroke-linecap:round;animation:thread 9s linear infinite}
-.guilloche .glint.back-light{stroke-dasharray:27 9 2 6 2 954;animation-duration:14s;animation-direction:reverse}
-.guilloche .glint{opacity:.95}
-@keyframes thread{to{stroke-dashoffset:-1000}}
-@keyframes unwind{from{stroke-dasharray:1000;stroke-dashoffset:1000}to{stroke-dasharray:1000;stroke-dashoffset:0}}
+/* 轨道位置只由一次入场和指针驱动。停手后不再移动密集刻度和虚线。 */
+.detail .guilloche .strand{stroke:var(--graph)}
+.detail .guilloche .silk{stroke:var(--brass)}
 .detail .leaf{touch-action:pan-y pinch-zoom}
 .detail{touch-action:pinch-zoom}
-.detail:is(.still,.orbit-paused) .strand{animation:none}
-@media(prefers-reduced-motion:reduce){
-  .detail .guilloche :is(.strand,.glint){animation:none}
-}
-

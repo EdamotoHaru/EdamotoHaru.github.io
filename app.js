@@ -93,17 +93,17 @@ function tools(){
   return `<div class="tools">${icon('directory','grid','板块目录')}${icon('search','search','内容检索')}${icon('theme',dark?'sun':'moon',dark?'切换到浅色':'切换到深色')}${fullButton()}${mode==='preview'?icon('choose','edit','返回勾选'):icon('studio','edit','工作台')}</div>`;
 }
 function selectText(i){
-  const prev=selected;
   selected=i;
   const boards=data().boards,b=boards[i];
   if(!b||!$('.readout'))return;
   if($('.readout').dataset.active===b.id)return;
   $('.readout').dataset.active=b.id;
-  const dir=i===prev?0:(i>prev?1:-1);
-  $('.landing').style.setProperty('--roll',dir);
   $('.landing').style.setProperty('--tint',Art.ink(b.cover));
-  $('.digits').innerHTML=`<span>${pad(i+1)}</span><small>/　${pad(boards.length)}</small>`;
-  $('.readout').innerHTML=`<span class="file-index"><small>FILE　${String(i+1).padStart(3,'0')}</small><small>${esc(b.subtitle)}</small></span><span class="leader"></span><span class="file-name"><strong>${esc(b.name)}</strong>${svg('diagonal',21)}</span>`;
+  // 重用同一组元素。快速掠过书脊时只换字，不让标题、编号和引导线反复淡入。
+  $('.digits>span').textContent=pad(i+1);
+  $('.readout .file-index small').textContent='FILE　'+String(i+1).padStart(3,'0');
+  $('.readout .file-index small+small').textContent=b.subtitle||'';
+  $('.readout .file-name strong').textContent=b.name;
   $('.readout').dataset.id=b.id;
   $('.readout').setAttribute('aria-label','打开'+b.name);
   all('.notches button').forEach((el,n)=>el.classList.toggle('chosen',n===i));
@@ -115,9 +115,9 @@ function stage(){
   return `<main class="landing">
     <canvas id="field" aria-label="交互档案架"></canvas><div class="haze"></div>
     <div class="head"><h1>${esc(profile.title)}<small aria-hidden="true">PERSONAL ARCHIVE<i></i></small></h1>${tools()}</div>
-    ${count?btn('open-board','','readout',boards[selected].id):''}
+    ${count?btn('open-board','<span class="file-index"><small></small><small></small></span><span class="leader"></span><span class="file-name"><strong></strong>'+svg('diagonal',21)+'</span>','readout',boards[selected].id):''}
     <div class="base">
-      ${count?'<div class="digits" aria-hidden="true"></div>':'<span>暂无公开板块</span>'}
+      ${count?'<div class="digits" aria-hidden="true"><span></span><small>/　'+pad(count)+'</small></div>':'<span>暂无公开板块</span>'}
       ${count>1?`<div class="transport">${icon('prev','prev','上一个板块')}${count<=14?'<div class="notches">'+boards.map(b=>btn('focus-board','<i></i>','',b.id,b.name)).join('')+'</div>':icon('directory','grid','选择板块')}${icon('next','next','下一个板块')}</div>`:''}
     </div>
     <div class="folio" aria-hidden="true"><i></i><span></span><time id="time"></time></div>

@@ -107,6 +107,7 @@ function mount(canvas,boards,selected,dark,change,open) {
   const c=canvas.getContext('2d',{alpha:false});
   const count=boards.length;
   let cells=[],active,originX,originY,width,height,scale,dpr,normal,focus,frame,last=0,touch,anchor=selected,light;
+  let beamX,beamY;
   const coords=(i,j)=>({x:originX+i*step+j*depth,y:originY+i*step*tilt-j*depth*slope});
   function choose(cell,idx,immediate=false){
     if(!cell||!count)return;
@@ -125,7 +126,8 @@ function mount(canvas,boards,selected,dark,change,open) {
       if(immediate||reduced.matches){a.h=lift;a.v=0;a.previous=null}
     }
     change(selected);
-    schedule();
+    // resize 会同步绘制第一帧，静止时不另开渲染循环。
+    if(!immediate)schedule();
   }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -153,7 +155,7 @@ function mount(canvas,boards,selected,dark,change,open) {
         cells.push({i,j,x,y,h:0,v:0,aim:0,start:0,offset:Math.sin(i*30.2+j*7.2)*2.3});
       }
     }
-    active=null;anchor=selected;
+    active=null;anchor=selected;beamX=beamY=undefined;
     choose(cells.find(a=>a.i===0&&a.j===0),selected,true);
     paint(performance.now());
   }
@@ -164,8 +166,10 @@ function mount(canvas,boards,selected,dark,change,open) {
     c.setTransform(unit,0,0,unit,0,0);
     c.fillStyle=dark?'#111c1e':'#e8e1d8';c.fillRect(0,0,width,height);
     let moving=false;
+    const still=reduced.matches;
     for(const a of cells){
-      if(Math.abs(a.aim-a.h)>.08||Math.abs(a.v)>.5){
+      if(still){a.h=a.aim;a.v=0;a.previous=null}
+      else if(Math.abs(a.aim-a.h)>.08||Math.abs(a.v)>.5){
         moving=true;
         if(time>=a.start){
           // 半隐式弹簧。相邻档案依次收到抬升脉冲，减速、回落后停止渲染。
@@ -191,7 +195,14 @@ function mount(canvas,boards,selected,dark,change,open) {
     }
     c.fillStyle=light;c.fillRect(0,0,width,height);
     if(active){
-      const x=active.x+D*.5,y=active.y-active.h-27;
+      // 高光和暗角共用一个光心，跨列时跟随抬升平滑移动，随波浪一起停下。
+      const targetX=active.x+D*.5,targetY=active.y-active.h-27;
+      if(moving&&beamX!==undefined){
+        const follow=1-Math.exp(-Math.max(0,dt)*15);
+        beamX+=(targetX-beamX)*follow;
+        beamY+=(targetY-beamY)*follow;
+      } else {beamX=targetX;beamY=targetY}
+      const x=beamX,y=beamY;
       const glow=c.createRadialGradient(x,y,0,x,y,dark?480:400);
       glow.addColorStop(0,dark?'#f7b44429':'#ffbd5017');glow.addColorStop(1,'#ecb24300');
       c.fillStyle=glow;c.fillRect(0,0,width,height);
@@ -206,22 +217,31 @@ function mount(canvas,boards,selected,dark,change,open) {
     if(!frame)frame=requestAnimationFrame(t=>{frame=0;paint(t)});
   }
   // 用静止平面定位，已抬起的盒子不会反过来推走指针的选择。
-  function track(e){
+  function track(e,precise=false){
     if(!count)return;
     const bounds=canvas.getBoundingClientRect();
-    const x=(e.clientX-bounds.left)/scale,y=(e.clientY-bounds.top)/scale;
+    if(!bounds.width||!bounds.height)return;
+    const x=(e.clientX-bounds.left)*width/bounds.width,y=(e.clientY-bounds.top)*height/bounds.height;
     // 让鼠标能在抬起的档案盒上停留和点击，穿过可见边缘才切换。
     if(!touch && (y<height*.13 || y>height*.86))return;
     if(active && active.h>120){
-      const dx=x-active.x,dy=y-active.y;
-      const top=dx<W?dx*tilt:W*tilt-(dx-W)*slope;
+      const dx=x-active.x,dy=y-active.y-active.offset;
+      // 顶面斜向右上延伸。上边界要取玻璃书脊的外沿，不能从封面接缝算起。
+      const top=dx<D?-dx*slope:-D*slope+(dx-D)*tilt;
+      const seam=dx<W?dx*tilt:W*tilt-(dx-W)*slope;
       const limit=dx<step?4:-pitch*1.2;
-      if(dx>=0 && dx<D+W && dy>=top-active.h && dy<top+limit)return;
+      if(dx>=0 && dx<D+W && dy>=top-active.h && dy<seam+limit)return;
     }
     const u=(y+74-originY+(x-originX)*slope)/pitch;
     let i=Math.round(u);
     if(active&&Math.abs(u-active.i)<.62)i=active.i;
-    const j=Math.floor((x-originX-i*step)/depth);
+    const along=x-originX-i*step;
+    let j=Math.floor(along/depth);
+    // 悬停跨列需越过接缝 8 个视口像素。按下时直接取落点所在的格子。
+    if(!precise&&active?.i===i&&j!==active.j){
+      const local=along-active.j*depth,margin=8*width/bounds.width;
+      if(local>=-margin&&local<=depth+margin)j=active.j;
+    }
     let target=cells.find(a=>a.i===i&&a.j===j);
     if(!target)return;
     if(target.x< -D*.74)target=cells.find(a=>a.i===i&&a.j===j+1)||target;
@@ -238,7 +258,7 @@ function mount(canvas,boards,selected,dark,change,open) {
     if(e.button!==0||!count)return;
     const before=active;
     touch={x:e.clientX,y:e.clientY,moved:false};
-    track(e);
+    track(e,true);
     touch.changed=e.pointerType==='touch' && before!==active;
     canvas.setPointerCapture(e.pointerId);
   };

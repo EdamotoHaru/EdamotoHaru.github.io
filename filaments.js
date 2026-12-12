@@ -3,7 +3,7 @@
   // 两束切线从主轨道伸向屏幕外，远处较轻，近处以黄铜色标出游丝。
   // 在各自的三次曲线上插值，不依赖屏幕宽高比，四条边始终有出画的线条。
   const count=32;
-  const round=Math.round;
+  const subpixel=value=>Math.round(value*100)/100;
   const run=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
   function markup(){
     const strand=(i)=>{
@@ -25,13 +25,17 @@
   function mount(svg,index){
     const [top,bottom]=[...svg.querySelectorAll('.sweep')].map(group=>[...group.children]);
     const bias=[0,1,-1,.52][index%4];
+    // 保留亚像素精度，避免一整束细线在同一个整数边界突然挪动。
+    let lastU,lastV;
     // 共同移动端点，不同相位移动控制柄。指针经过时两束曲线会分离、交织再归拢。
     function draw(dx=0,dy=0,turn=0){
-      const u=round(125*dx+turn*.85),v=round(125*dy+bias*57+turn*1.4);
+      const u=subpixel(125*dx+turn*.85),v=subpixel(125*dy+bias*57+turn*1.4);
+      if(u===lastU&&v===lastV)return;
+      lastU=u;lastV=v;
       for(let i=0;i<count;i++){
         const f=i/(count-1),wave=Math.sin(f*Math.PI);
-        const a=round(f*306),b=round(f*215),arch=round(wave*(132+v*.42));
-        const n=round(wave*u);
+        const a=Math.round(f*306),b=Math.round(f*215),arch=subpixel(wave*(132+v*.42));
+        const n=subpixel(wave*u);
         top[i].setAttribute('d',`M${321+a} -420 C${504+u+a} ${488-b+v} ${936+n-b} ${-77+b-arch} ${1130+n} ${104-v+b*.31} S${1440+u} ${-45+a-arch} 1820 ${152-b}`);
         bottom[i].setAttribute('d',`M${106-a} 1240 C${582-u} ${640+v+b} ${670+n} ${613+arch+b} ${1014-u} ${810+v-b*.31} S${1472-u+n} ${900-a-arch} 1820 ${508+a-v}`);
       }

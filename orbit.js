@@ -78,7 +78,7 @@ function pattern(index) {
   const type=index%4;
   const tilt=[-26,21,-51,8][type];
   return `<div class="diagram" aria-hidden="true">
-    ${Filaments.markup()}
+    <i class="dial-bounds"></i>${Filaments.markup()}
     <svg class="sky" data-section="${index}" viewBox="-500 -500 1000 1000" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width=".9">
       <defs><radialGradient id="moon" cx=".28" cy=".2" r=".76"><stop stop-color="#fffdf2"/><stop offset=".38" stop-color="var(--accent)"/><stop offset="1" stop-color="#463f34"/></radialGradient></defs>
       <defs><radialGradient id="auric"><stop stop-color="var(--brass)" stop-opacity=".58"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></radialGradient></defs>
@@ -150,13 +150,15 @@ function depth(el,svg,enabled) {
   const z=[-.52,-.31,.18,.39,.58,.87,1.15],gear=[-.18,.48,.91,-.68,.6,-.82,-.42];
   const listen=new AbortController(),options={passive:true,signal:listen.signal};
   const clamp=(n,max=1)=>Math.max(-max,Math.min(max,n));
+  const ruler=el.querySelector('.dial-bounds');
   let box,ox,oy,unit,small;
   function measure(){
     box=el.getBoundingClientRect();
-    const viewport=svg.getBoundingClientRect();
-    unit=viewport.width/1000||1;
-    ox=viewport.left-box.left+viewport.width/2;
-    oy=viewport.top-box.top+viewport.height/2;
+    const bounds=ruler.getBoundingClientRect();
+    unit=bounds.width/1000||1;
+    ox=bounds.left-box.left;
+    oy=bounds.top-box.top;
+    if(box.width&&box.height)svg.setAttribute('viewBox',[-ox/unit,-oy/unit,box.width/unit,box.height/unit].join(' '));
     small=box.width<=700;
   }
   const spring=()=>({now:0,v:0,goal:0});
@@ -172,7 +174,7 @@ function depth(el,svg,enabled) {
   let wheelAt=0,sign=1,echoIndex=0;
   const put=(node,tx,ty,suffix='')=>node.setAttribute('transform',`translate(${fixed(tx)} ${fixed(ty)})${suffix}`);
   const alpha=(node,a)=>node.setAttribute('opacity',fixed(clamp(a)));
-  // 指针移动时启动计算，惯性消退后完全交还给原有的 CSS 轨道动画。
+  // 指针移动时才启动计算，惯性消退后保持当前帧。
   function request(){
     if(!frame&&enabled())frame=requestAnimationFrame(update);
   }
@@ -232,7 +234,9 @@ function depth(el,svg,enabled) {
   }
   function target(e){
     if(!enabled()||e.isPrimary===false)return;
-    px=e.clientX-box.left;py=e.clientY-box.top;
+    const nx=e.clientX-box.left,ny=e.clientY-box.top;
+    if(e.type==='pointermove'&&!grab&&light.goal&&Math.hypot(nx-px,ny-py)<.65)return;
+    px=nx;py=ny;
     if(!light.goal&&light.now<.01){cx=px;cy=py}
     const scale=unit*363;
     x.goal=clamp(.47*(2*px/box.width-1)+.8*clamp((px-ox)/scale));
@@ -250,7 +254,9 @@ function depth(el,svg,enabled) {
       if(Math.hypot(px-grab.x,py-grab.y)>7)grab.dragged=true;
       const angle=Math.atan2(py-oy,px-ox);
       const diff=angle-grab.angle;
-      spin.goal=clamp(spin.goal+Math.atan2(Math.sin(diff),Math.cos(diff))*180/PI,85);
+      // 穿过圆心时，极小位移也可能产生 180° 角度差。让角速度在中心平滑归零。
+      const gain=Math.max(0,clamp((Math.hypot(px-ox,py-oy)-6)/32));
+      spin.goal=clamp(spin.goal+gain*Math.atan2(Math.sin(diff),Math.cos(diff))*180/PI,85);
       grab.angle=angle;
     }
     clearTimeout(idle);
