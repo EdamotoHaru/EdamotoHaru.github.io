@@ -38,14 +38,16 @@
 .landing .tools .icon:after{position:absolute;bottom:1px;left:50%;height:3px;width:0;content:"";background:var(--rail);transition:width .22s,left .22s}
 .landing .tools .icon:hover:after{left:28%;width:44%}
 .landing .tools .icon:hover{background:none}
+/* 只降低装饰线的墨量。整组线稿一次合成，网线交叉处不会叠成黑点。 */
+.landing{--wire-alpha:.24;--guide-alpha:.32}
+.dark .landing{--wire-alpha:.19;--guide-alpha:.26}
 .trace{opacity:var(--visible,0)}
-.trace .signal{opacity:.84}
-.trace .target{fill:rgba(var(--stock),.82)}
+.trace .signal{opacity:var(--guide-alpha)}
+.trace .target{fill:rgba(var(--stock),.82);opacity:.48}
 .projection{
  position:absolute;width:min(29vw,48vh);top:49%;left:16.6%;transform:translate(-50%,-50%);
- opacity:.68;transition:opacity .28s;overflow:visible;
+ opacity:var(--wire-alpha);transition:opacity .28s;overflow:visible;
 }
-.dark .projection{opacity:.52}
 .projection .index-turn{transform:rotate(var(--bearing));transition:transform .84s cubic-bezier(.2,.7,.1,1)}
 .covered .projection{opacity:0}
 @media(prefers-reduced-motion:no-preference){
@@ -73,11 +75,11 @@
 .readout .file-index small{font:650 clamp(11px,.92vw,17px)/1.1 var(--mono);letter-spacing:.045em;white-space:pre}
 .readout .file-index small+small{font-family:inherit;letter-spacing:.105em;font-size:clamp(10px,.83vw,16px);padding:4px 7px 3px;color:var(--negative);background:var(--ink);box-shadow:-3px 0 rgb(var(--stock)),-6px 0 var(--rail)}
 .readout .file-index small:empty{display:none}
-.readout .leader{display:block;height:1px;background:currentColor;position:relative;margin:11px 0 12px -8%}
+.readout .leader{display:block;height:1px;background:color-mix(in srgb,currentColor calc(var(--guide-alpha)*100%),transparent);position:relative;margin:11px 0 12px -8%}
 .leader:before,.leaf>.file-index:before{position:absolute;content:"";left:0;top:-2.5px;width:6px;height:6px;background:currentColor}
-.leader:before{left:-3px}
-.leader:after{position:absolute;content:"";right:0;top:-1px;width:14%;height:3px;transition:width .36s;background:var(--rail)}
-.readout:hover .leader:after,.readout:focus-visible .leader:after{width:100%}
+.leader:before{left:-3px;opacity:.5}
+.leader:after{position:absolute;content:"";right:0;top:-1px;width:14%;height:3px;transition:width .36s,opacity .2s;background:var(--rail);opacity:.62}
+.readout:hover .leader:after,.readout:focus-visible .leader:after{width:100%;opacity:.85}
 .file-name{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:clamp(30px,3.15vw,65px);line-height:1.25}
 .file-name strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650;letter-spacing:.045em}
 .file-name svg{transition:transform .26s;width:.79em;height:.79em;stroke-width:1.36}
@@ -88,7 +90,7 @@
 .landing:after{display:none}
 .landing .transport{gap:clamp(11px,1.5vw,30px)}
 .landing .notches{align-items:center;position:relative}
-.landing .notches:before{content:"";position:absolute;inset:50% 0 auto;height:1px;background:currentColor;opacity:.48}
+.landing .notches:before{content:"";position:absolute;inset:50% 0 auto;height:1px;background:currentColor;opacity:.22}
 .landing .notches button{position:relative;width:clamp(36px,3.9vw,74px);flex-direction:column;gap:0}
 .landing .notches i{background:currentColor;width:5px;height:5px;transition:transform .24s;opacity:1}
 .landing .notches button span{position:absolute;bottom:calc(50% + 12px);font:600 clamp(10px,.73vw,14px)/1 var(--mono);opacity:.56}
@@ -97,8 +99,9 @@
 .landing .notches .chosen i{background:var(--rail);box-shadow:0 0 0 3px rgb(var(--stock)),0 0 0 4px currentColor;width:7px;height:7px;transform:none}
 .landing .transport .icon svg{width:22px;height:22px;stroke-width:1.55}
 .folio{position:absolute;display:flex;gap:16px;bottom:max(3.35vh,env(safe-area-inset-bottom));inset-inline:var(--margin);align-items:center;pointer-events:none}
-.folio span{flex:1;background:color-mix(in srgb,currentColor 28%,transparent);height:1px;position:relative}
+.folio span{flex:1;background:color-mix(in srgb,currentColor 15%,transparent);height:1px;position:relative}
 .folio span:before,.folio span:after{content:"";position:absolute;top:0;background:currentColor;height:1px;width:var(--step,0);transition:width .32s,left .32s}
+.folio span:before{opacity:var(--guide-alpha)}
 .folio span:after{height:7px;width:7px;top:-3px;left:calc(var(--step,0%) - 7px);background:var(--rail)}
 .folio i{width:29px;height:8px;background:repeating-linear-gradient(114deg,currentColor 0 2.2px,transparent 2.2px 5px)}
 .folio time{font:600 clamp(11px,.81vw,16px)/1 var(--mono);letter-spacing:.075em}
