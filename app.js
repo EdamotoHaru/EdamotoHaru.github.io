@@ -464,24 +464,39 @@ function missingProjects(){
   const saved=new Set(work.entries.map(e=>e.id));
   return pub.entries.filter(e=>e.boardId==='code'&&e.id.startsWith('project-')&&!saved.has(e.id));
 }
-// 对照上一版正文指纹，只有标题和正文都未改过的本机副本才可由用户选择替换。
+// 对照已发布版本的正文指纹，只有标题和正文都未改过的本机副本才可由用户选择替换。
 const originalSummaries=new WeakSet();
 async function checkSummaries(){
   if(!pub||!crypto.subtle)return;
-  const originals={
-    "project-atc": "105b37121426849afb62f42478330c1e96e7fc1a",
-    "project-sea-ad": "400bdedbc33065f6cc632285888bd3cdaba0a99c",
-    "project-xbat": "e1fb57f73c707e243f10fc9dbb3ca6ee92727db2",
-    "project-bmi3": "787db9305e52de410e4cf8eca101dec37a60d429",
-    "project-ibi1": "504a02278fae63ae3cd7f3b27d12a8c597c5c099",
-    "project-work-rest": "e31e7cdb275fe0f8c04570133e7ad6b4deed72cb",
-    "project-essays": "afcbd4938f7bef54371fb475dcff79e0fd1a82d4",
-    "project-archive": "9458084c0a4bae8f54ad74d6034228b8d2c8e7c3",
-    "project-birthday": "f93ea3904122532135abee9ac989620c0a12840f",
-    "project-state": "0f3505fd5e4e234e8490bd71f944d808903f9dd4"
+  const versions={
+    "1797229326000": {
+      "project-atc": "105b37121426849afb62f42478330c1e96e7fc1a",
+      "project-sea-ad": "400bdedbc33065f6cc632285888bd3cdaba0a99c",
+      "project-xbat": "e1fb57f73c707e243f10fc9dbb3ca6ee92727db2",
+      "project-bmi3": "787db9305e52de410e4cf8eca101dec37a60d429",
+      "project-ibi1": "504a02278fae63ae3cd7f3b27d12a8c597c5c099",
+      "project-work-rest": "e31e7cdb275fe0f8c04570133e7ad6b4deed72cb",
+      "project-essays": "afcbd4938f7bef54371fb475dcff79e0fd1a82d4",
+      "project-archive": "9458084c0a4bae8f54ad74d6034228b8d2c8e7c3",
+      "project-birthday": "f93ea3904122532135abee9ac989620c0a12840f",
+      "project-state": "0f3505fd5e4e234e8490bd71f944d808903f9dd4"
+    },
+    "1797231368000": {
+      "project-atc": "0b7b73cc782aca135fcb6e875499ce12e1560597",
+      "project-sea-ad": "95b7e2d3102fb4297d00b4bd86c6a2a9e6f87f7a",
+      "project-xbat": "712016fdac8527a3e90c33dbcf28dc3fea236247",
+      "project-bmi3": "2e3ca4b8e966a7691f299df3dcb7178c597cfb8d",
+      "project-ibi1": "42c27bf8c5798da6fef389388e345efd701ac9b8",
+      "project-work-rest": "3b012b349f7eab61dcd42359724b880620a267c4",
+      "project-essays": "7a8401693a22b6c466f5dfa5fc4fc4c1e98bd46c",
+      "project-archive": "3fb22bfb024db81b4219dfe97eef9acc1a3d16f4",
+      "project-birthday": "906352a76249a849fb44aa4cf883c664c668e5b8",
+      "project-state": "e113e3571efc49a25434f090f5b1c1ad445403b3"
+    }
   };
   await Promise.all(work.entries.map(async e=>{
-    if(e.boardId!=='code'||e.type!=='note'||e.updated!==1797229326000||e.blocks||e.blob||e.url||!Object.hasOwn(originals,e.id))return;
+    const originals=versions[e.updated];
+    if(!originals||e.boardId!=='code'||e.type!=='note'||e.blocks||e.blob||e.url||!Object.hasOwn(originals,e.id))return;
     if(await gitHash(JSON.stringify([e.title,e.body]))===originals[e.id])originalSummaries.add(e);
   }));
 }
