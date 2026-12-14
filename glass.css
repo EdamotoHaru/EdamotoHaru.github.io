@@ -39,8 +39,8 @@
 .landing .tools .icon:hover:after{left:28%;width:44%}
 .landing .tools .icon:hover{background:none}
 /* 只降低装饰线的墨量。整组线稿一次合成，网线交叉处不会叠成黑点。 */
-.landing{--wire-alpha:.24;--guide-alpha:.32}
-.dark .landing{--wire-alpha:.19;--guide-alpha:.26}
+.landing,.detail{--wire-alpha:.24;--guide-alpha:.32}
+.dark .landing,.dark .detail{--wire-alpha:.19;--guide-alpha:.26}
 .trace{opacity:var(--visible,0)}
 .trace .signal{opacity:var(--guide-alpha)}
 .trace .target{fill:rgba(var(--stock),.82);opacity:.48}
@@ -187,7 +187,12 @@
 .dark .detail .guilloche .silk:nth-last-child(7){stroke:#b6adff}
 .dark .detail .scan-draw .rim{stroke:url(#polar-light)}
 .detail .diagram{mask-image:none;opacity:1;contain:paint}
-.detail .drift{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;opacity:.77}
+/* 分开控制盘面、长曲线、指针反馈与光幕，不影响正文和开档过渡。 */
+.detail .diagram .atmosphere{opacity:.72}
+.dark .detail .diagram .atmosphere{opacity:.62}
+.detail .sky{opacity:var(--wire-alpha)}
+.detail .probe{opacity:var(--guide-alpha)}
+.detail .drift{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;opacity:calc(.77 * var(--wire-alpha))}
 /* 隐形标尺只测量图纸坐标。绘制区域限制为可见窗口，曲线仍延展到屏幕外。 */
 .detail .dial-bounds{position:absolute;visibility:hidden;left:var(--axis-x);top:var(--axis-y);width:var(--diameter);height:0}
 .detail .sky .strand{stroke-width:.62}
@@ -213,7 +218,7 @@
 .detail .leaf>.file-index{position:absolute;left:0;top:calc(var(--inset,0px) - 27px);width:100%;padding-left:14px;overflow:hidden}
 .leaf>.file-index:before{top:calc(50% - 3px);background:var(--accent)}
 .leaf>.file-index small+small{opacity:.7}
-.detail .document>h1{padding-bottom:.53em;border-bottom:1px solid color-mix(in srgb,currentColor 62%,transparent);font-size:clamp(1.76rem,2.52vw,3.4rem);line-height:1.3;margin-bottom:.61em;font-weight:680;letter-spacing:-.033em}
+.detail .document>h1{padding-bottom:.53em;border-bottom:1px solid color-mix(in srgb,currentColor calc(var(--guide-alpha)*100%),transparent);font-size:clamp(1.76rem,2.52vw,3.4rem);line-height:1.3;margin-bottom:.61em;font-weight:680;letter-spacing:-.033em}
 .detail .document .prose p{line-height:1.86}
 .detail .head:before,.detail .base:before{display:none}
 .detail :is(.back,.page-tools,.page-switch,.tools){position:relative}
