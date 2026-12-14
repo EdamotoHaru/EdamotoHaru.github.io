@@ -205,7 +205,8 @@ function pageBody(e,b){
   if(!e)return '<article class="document"><h1>'+esc(b.name)+'</h1><p>暂无公开内容</p></article>';
   const link=e.type==='link'?`<a class="visit" target="_blank" rel="noopener noreferrer" href="${esc(new URL(e.url).href)}">${svg('link',17)} ${esc(new URL(e.url).host)}</a>`:'';
 
-  return `<article class="document">
+  const project=b.id==='code'&&e.id.startsWith('project-')&&e.type==='note';
+  return `<article class="document${project?' project-story':''}">
     <h1>${esc(e.title)}</h1>
     ${e.type==='image'?`<button class="zoom" data-a="read" data-id="${e.id}"><img class="image" src="${pageAssets.url(e.blob)}" alt="${esc(e.title)}"></button>`:''}
     <div class="prose">${writer.body(e,pageAssets)}</div>${link}
@@ -252,7 +253,13 @@ function paging(index,animate=false){
   box.scrollTo({left:turnIndex*step,behavior:animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
   const b=rowsOf(filter),pages=pad(turnIndex+1)+' / '+pad(totalPages);
   const counter=$('#pagination');
-  counter.textContent=b.length>1?pad(entryIndex+1)+' / '+pad(b.length)+(totalPages>1?' · '+(turnIndex+1)+'/'+totalPages:''):pages;
+  const story=box.querySelector('.project-story'),folio=$('.leaf .file-index small+small');
+  const position=pad(entryIndex+1)+' / '+pad(b.length);
+  if(story){
+    const label=turnIndex?b[entryIndex].title:findBoard(filter).subtitle;
+    folio.textContent=[label,position].filter(Boolean).join('　·　');
+  }else folio.textContent=findBoard(filter).subtitle||'';
+  counter.textContent=story?'第 '+(turnIndex+1)+' / '+totalPages+' 页':b.length>1?position+(totalPages>1?' · '+(turnIndex+1)+'/'+totalPages:''):pages;
   counter.setAttribute('aria-label', (b.length>1?'第 '+(entryIndex+1)+' 条，共 '+b.length+' 条，':'')+'第 '+(turnIndex+1)+' 页，共 '+totalPages+' 页');
   $('[data-a=page-previous]').disabled=turnIndex===0&&entryIndex===0;
   $('[data-a=page-next]').disabled=turnIndex===totalPages-1&&entryIndex>=b.length-1;
@@ -399,10 +406,10 @@ function library() {
       <div id="results">${entriesHTML(rows)}</div>
     </div>
   </main>`;
-  const additions=missingProjects();
+  const additions=missingProjects(),updates=summaryUpdates();
   const side=d.boards.map((x,i)=>`<div class="side-row ${x===b?'active':''}">${btn('board-filter',`<i style="--c:${Art.ink(x.cover)}"></i><span>${esc(x.name)}</span><small>${rowsOf(x.id).length}</small>`,'',x.id)}${studio()?icon('edit-board','edit','编辑板块 '+x.name,x.id):''}</div>`).join('');
   return `<div class="inner">${mast(false)}
-  <div class="note-bar"><span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>${additions.length?btn('sync-projects','补入公开项目（'+additions.length+'）','outline'):''}</div>
+  <div class="note-bar"><span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>${additions.length?btn('sync-projects','补入公开项目（'+additions.length+'）','outline'):''}${updates.size?btn('update-projects','更新未改过的简介（'+updates.size+'）','outline'):''}</div>
   <main class="library">
     <aside class="side">
       <div class="side-label">板块 / SECTIONS</div>
@@ -445,6 +452,7 @@ function search() {
 }
 async function edit() {
   if(!work)work=await Vault.load(pub);
+  await checkSummaries();
   mode='studio';jump('list');
 }
 async function commit(next,message) {
@@ -456,6 +464,43 @@ function missingProjects(){
   const saved=new Set(work.entries.map(e=>e.id));
   return pub.entries.filter(e=>e.boardId==='code'&&e.id.startsWith('project-')&&!saved.has(e.id));
 }
+// 对照上一版正文指纹，只有标题和正文都未改过的本机副本才可由用户选择替换。
+const originalSummaries=new WeakSet();
+async function checkSummaries(){
+  if(!pub||!crypto.subtle)return;
+  const originals={
+    "project-atc": "105b37121426849afb62f42478330c1e96e7fc1a",
+    "project-sea-ad": "400bdedbc33065f6cc632285888bd3cdaba0a99c",
+    "project-xbat": "e1fb57f73c707e243f10fc9dbb3ca6ee92727db2",
+    "project-bmi3": "787db9305e52de410e4cf8eca101dec37a60d429",
+    "project-ibi1": "504a02278fae63ae3cd7f3b27d12a8c597c5c099",
+    "project-work-rest": "e31e7cdb275fe0f8c04570133e7ad6b4deed72cb",
+    "project-essays": "afcbd4938f7bef54371fb475dcff79e0fd1a82d4",
+    "project-archive": "9458084c0a4bae8f54ad74d6034228b8d2c8e7c3",
+    "project-birthday": "f93ea3904122532135abee9ac989620c0a12840f",
+    "project-state": "0f3505fd5e4e234e8490bd71f944d808903f9dd4"
+  };
+  await Promise.all(work.entries.map(async e=>{
+    if(e.boardId!=='code'||e.type!=='note'||e.updated!==1797229326000||e.blocks||e.blob||e.url||!Object.hasOwn(originals,e.id))return;
+    if(await gitHash(JSON.stringify([e.title,e.body]))===originals[e.id])originalSummaries.add(e);
+  }));
+}
+function summaryUpdates(){
+  const updates=new Map();
+  if(!pub||!work)return updates;
+  for(const e of work.entries){
+    if(!originalSummaries.has(e))continue;
+    const newer=pub.entries.find(p=>p.id===e.id&&p.boardId==='code'&&p.type==='note'&&p.updated>e.updated);
+    if(newer)updates.set(e,{...structuredClone(newer),star:e.star});
+  }
+  return updates;
+}
+async function updateProjects(){
+  const updates=summaryUpdates();
+  if(!updates.size)return;
+  const entries=work.entries.map(e=>updates.get(e)||e);
+  await commit({...work,entries},'已更新 '+updates.size+' 篇项目介绍，保留了自行编辑的草稿。');
+}
 async function addProjects(){
   const additions=missingProjects();
   if(!additions.length)return;
@@ -465,7 +510,7 @@ async function addProjects(){
   await commit({...work,entries},'已补入 '+additions.length+' 条公开项目，原有草稿未变。');
 }
 const actions={
-  'sync-projects':addProjects,
+  'sync-projects':addProjects,'update-projects':updateProjects,
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
   all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,
   'focus-board':id=>focusBoard(data().boards.findIndex(b=>b.id===id)),

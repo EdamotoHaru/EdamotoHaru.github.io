@@ -323,8 +323,8 @@
 .project-list .dir-row small{flex:none;letter-spacing:.08em;font-size:.79rem}
 .project-list .dir-row small:first-child{font-family:var(--mono)}
 .project-list .dir-row.chosen small:first-child{color:var(--ink);font-weight:700}
-.note-bar:has([data-a=sync-projects]){flex-wrap:wrap;gap:8px 18px}
-.note-bar [data-a=sync-projects]{min-height:36px;padding:7px 12px;font-size:.9rem}
+.note-bar:has(:is([data-a=sync-projects],[data-a=update-projects])){flex-wrap:wrap;gap:8px 18px}
+.note-bar :is([data-a=sync-projects],[data-a=update-projects]){min-height:36px;padding:7px 12px;font-size:.9rem}
 @media(max-width:700px){
  .project-list .dir-row{padding:13px 6px;gap:10px}
  .project-list .dir-row b{font-size:.94rem}
@@ -336,4 +336,39 @@
 }
 @media(max-width:340px){
  .detail .page-switch{font-size:.7rem}
+}
+
+/* 避免键盘聚焦页角按钮时，连同背景一起滚出视口。 */
+.detail{overflow:clip}
+.detail #body-page:has(>.project-story){container:story / size}
+
+/* 项目正文保留 Markdown 编辑方式，章节沿用阅读器原生分栏。 */
+.detail .project-story .prose{counter-reset:section}
+.detail .project-story .prose h2{
+ break-before:column;break-inside:avoid;break-after:avoid;
+ font-size:1.34em;line-height:1.38;margin:0 0 .8em;padding-bottom:.62em;
+ border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent);
+ letter-spacing:-.01em;font-weight:650
+}
+.project-story .prose h2:before{
+ counter-increment:section;content:counter(section,decimal-leading-zero);
+ display:inline-block;vertical-align:.13em;margin-right:1em;font:550 .6em/1.2 "SFMono-Regular",Consolas,monospace;
+ letter-spacing:.06em;opacity:.64
+}
+.detail .project-story .prose p{margin:0 0 .88em}
+.detail .project-story .prose p:last-child{margin-bottom:0}
+.detail .project-story .prose p:has(>a):last-child{break-before:avoid;font-size:.93em}
+.project-story .prose p>a{font-weight:570;text-decoration-thickness:1px}
+.project-story .prose p>a:after{content:" ↗";font-size:.8em}
+.detail .leaf:has(.project-story) .file-index small+small{letter-spacing:.075em}
+@media(max-width:700px){
+ .detail .project-story .prose h2{font-size:1.16em}
+ .detail .project-story .prose p{margin-bottom:.68em}
+}
+
+/* 正文区域不足一节时允许同一页接续下一小节，给小屏及放大字号留下余量。 */
+@container story (width < 19em) or (height < 24em){
+ .detail .project-story .prose h2{break-before:auto;margin:1em 0 .55em;padding-bottom:.4em;font-size:1.1em}
+ .detail .project-story .prose p{margin-bottom:.62em}
+ .detail .project-story .prose p:has(+p:last-child >a){break-inside:avoid}
 }
