@@ -77,7 +77,7 @@ function footer(progress) {
     <a class="github" aria-label="GitHub" target="_blank" rel="noopener noreferrer" href="https://github.com/EdamotoHaru">${svg('github',22)}<span>GitHub</span></a>
     <div class="status"><div class="clock"><small>LOCAL TIME</small><time id="time"></time></div>${icon('theme',dark?'sun':'moon',dark?'切换到浅色':'切换到深色')}</div></footer>`;
 }
-let rack=null,entryIndex=0;
+let rack=null,entryIndex=0,firstVisit=true;
 const writer=ArticleTools({esc,svg,btn,size,download});
 const pageAssets=writer.urls(),modalAssets=writer.urls();
 let composer;
@@ -104,25 +104,31 @@ function selectText(i,center){
   landing.style.setProperty('--tint',Art.edgeTint(dark,b.cover));
   // 重用同一组元素。快速掠过书脊时只换字，不让标题、编号和引导线反复淡入。
   $('.digits>span').textContent=pad(i+1);
-  $('.readout .file-index small').textContent='FILE　'+String(i+1).padStart(3,'0');
+  $('.readout .file-index small').textContent='FILE  /  '+String(i+1).padStart(3,'0');
   $('.readout .file-index small+small').textContent=b.subtitle||'';
   $('.readout .file-name strong').textContent=b.name;
   $('.readout').dataset.id=b.id;
   $('.readout').setAttribute('aria-label','打开'+b.name);
-  all('.notches button').forEach((el,n)=>el.classList.toggle('chosen',n===i));
+  all('.notches button').forEach((el,n)=>{
+    el.classList.toggle('chosen',n===i);
+    if(i===n)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current');
+  });
   $('.landing').style.setProperty('--step',(i+1)/boards.length*100+'%');
 }
 paths.diagonal='M4 20L20 4M5 4h15v15';
 function stage(){
   const {boards,profile}=data(),count=boards.length;
-  return `<main class="landing">
+  return `<main class="landing${firstVisit&&!still?' arrival':''}">
     <canvas id="field" aria-label="交互档案架"></canvas><div class="haze"></div>
     <canvas class="atmosphere" aria-hidden="true"></canvas>
-    <div class="head"><h1>${esc(profile.title)}<small aria-hidden="true">PERSONAL ARCHIVE<i></i></small></h1>${tools()}</div>
-    ${count?btn('open-board','<span class="file-index"><small></small><small></small></span><span class="leader"></span><span class="file-name"><strong></strong>'+svg('diagonal',21)+'</span>','readout',boards[selected].id):''}
+    ${count?ShelfPlot.overlay():''}
+    <div class="head"><h1>
+      <svg class="monogram" aria-hidden="true" viewBox="0 0 62 44" fill="currentColor"><path d="M12 2h28l-5 9H7zm-6 15h26l-5 9H1zm-5 15h23l-5 9H0V34zM46 2h11L35 41H24z"/><path fill="var(--rail)" d="M53 21h9L51 41h-10z"/></svg>
+      <span>${esc(profile.title)}</span><small aria-hidden="true">PERSONAL ARCHIVE<i></i></small></h1>${tools()}</div>
+    ${count?btn('open-board','<span class="file-index"><small></small><small></small></span><span class="leader"></span><span class="file-name"><strong></strong>'+svg('diagonal',24)+'</span>','readout',boards[selected].id):''}
     <div class="base">
       ${count?'<div class="digits" aria-hidden="true"><span></span><small>/　'+pad(count)+'</small></div>':'<span>暂无公开板块</span>'}
-      ${count>1?`<div class="transport">${icon('prev','prev','上一个板块')}${count<=14?'<div class="notches">'+boards.map(b=>btn('focus-board','<i></i>','',b.id,b.name)).join('')+'</div>':icon('directory','grid','选择板块')}${icon('next','next','下一个板块')}</div>`:''}
+      ${count>1?`<div class="transport">${icon('prev','prev','上一个板块')}${count<=14?'<div class="notches">'+boards.map((b,i)=>btn('focus-board','<i></i><span aria-hidden="true">'+pad(i+1)+'</span>','',b.id,b.name)).join('')+'</div>':icon('directory','grid','选择板块')}${icon('next','next','下一个板块')}</div>`:''}
     </div>
     <div class="folio" aria-hidden="true"><i></i><span></span><time id="time"></time></div>
   </main>`;
@@ -289,7 +295,10 @@ function render() {
     atmosphere=window.Atmosphere?.mount(page,dark,still,home?()=>rack?.origin():null);
   }
   if(home){
-    rack=Art.mount($('#field'),d.boards,selected,dark,selectText,i=>openBoard(d.boards[i]?.id));
+    const plot=ShelfPlot.bind($('.landing'));
+    rack=Art.mount($('#field'),d.boards,selected,dark,selectText,i=>openBoard(d.boards[i]?.id),
+      plot?pose=>plot(pose,selected):null,firstVisit&&!still);
+    firstVisit=false;
   }else if(reading)bindReading();
   const active=$('.side-row.active'),side=$('.side-list');
   if(active&&side)side.scrollLeft=active.getBoundingClientRect().left-side.getBoundingClientRect().left;
