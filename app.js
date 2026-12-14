@@ -42,6 +42,34 @@ const studio=()=>mode==='studio';
 const findBoard=(id)=>data().boards.find(b=>b.id===id);
 const rowsOf=id=>data().entries.filter(e=>e.boardId===id);
 const entryOf=id=>data().entries.find(x=>x.id===id);
+function category(e){
+  if(e.boardId==='code'&&e.type==='note'){
+    const text=e.body??e.blocks?.find(p=>p.type==='text')?.body;
+    const label=text?.match(/^\*\*(科研|课程|软件)\*\*/)?.[1];
+    if(label)return label;
+  }
+  return names[e.type];
+}
+// 仅为公开条目生成分享地址。预览和本机草稿不把内容标识放进地址栏。
+function projectAddress(){
+  const item=mode==='public'&&screen==='detail'&&filter==='code'&&rowsOf(filter)[entryIndex];
+  const index=mode==='public'&&dlg.open&&dlg.classList.contains('project-list');
+  const hash=index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
+  if(hash===location.hash||(!hash&&!/^#(projects$|project-)/.test(location.hash)))return;
+  try{history.replaceState(history.state,'',location.pathname+location.search+hash)}catch{}
+}
+function followProject(){
+  if(!pub||mode!=='public')return false;
+  const hash=location.hash.slice(1);
+  const i=pub.boards.findIndex(b=>b.id==='code');
+  if(i<0||!(hash==='projects'||hash.startsWith('project-')))return false;
+  const index=hash==='projects'?0:rowsOf('code').findIndex(e=>e.id===hash);
+  if(index<0)return false;
+  selected=i;entryIndex=index;restoreTurn=0;
+  jump('detail','code');
+  if(hash==='projects')contents();
+  return true;
+}
 function toast(msg) {
   clearTimeout(timer);
   const target=dlg.open?$('.form-error',dlg):notice;
@@ -82,7 +110,11 @@ const writer=ArticleTools({esc,svg,btn,size,download});
 const pageAssets=writer.urls(),modalAssets=writer.urls();
 let composer;
 function clearComposer(){composer?.destroy();composer=null;modalAssets.clear()}
-function dismiss(){if(!composer?.protect())close()}
+function dismiss(){
+  if(composer?.protect())return;
+  close();
+  if(location.hash==='#projects')projectAddress();
+}
 paths.expand='M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
 paths.reduce='M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6';
 const fullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
@@ -160,6 +192,7 @@ function directory(){
   const list=data().boards.map((b,i)=>btn('open-board',`<small>${pad(i+1)}</small><b>${esc(b.name)}</b><span>${esc(b.subtitle)}</span><small>${rowsOf(b.id).length} 条</small>`,'dir-row'+(i===selected?' chosen':''),b.id)).join('');
   const b=data().boards[selected];
   modal('板块目录',`<div class="collection">${b?btn('model',CaseArt.draw(selected+1,Art.ink(b.cover),dark),'sample',b.id,'360° 检视'):'<div></div>'}<div>${list||'<p>暂无板块</p>'}</div></div>`,'<span class="byline">'+esc(data().profile.subtitle)+'</span>'+btn('all','全部内容','solid'),'catalog');
+  if(location.hash==='#projects')projectAddress();
   all('.dir-row',dlg).forEach((el,i)=>{
     el.onmouseenter=el.onfocus=()=>{
       const sample=$('.sample',dlg),board=data().boards[i];
@@ -181,6 +214,7 @@ function pageBody(e,b){
 }
 function detail(){
   const b=findBoard(filter),items=rowsOf(b.id);
+  const menu=b.id==='code'&&items.length>1?btn('contents',svg('menu',17)+'<span><span>项目</span>目录</span>','icon project-index','','项目目录'):icon('contents','menu','本板块目录');
   entryIndex=clampIndex(entryIndex,items.length);
   return `<main class="detail ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
     ${Orbit.pattern(selected)}
@@ -190,7 +224,7 @@ function detail(){
       <div id="body-page">${pageBody(items[entryIndex],b)}</div>
     </div>
     <div class="base">
-      <div class="page-tools">${icon('contents','menu','本板块目录')}${btn('smaller','A−','icon','','减小字号')}${btn('larger','A+','icon','','放大字号')}${icon('motion',still?'play':'pause',still?'播放背景动效':'暂停背景动效')}</div>
+      <div class="page-tools">${menu}${btn('smaller','A−','icon','','减小字号')}${btn('larger','A+','icon','','放大字号')}${icon('motion',still?'play':'pause',still?'播放背景动效':'暂停背景动效')}</div>
       <div class="page-switch">${icon('page-previous','prev','上一页')}<span role="status" id="pagination"></span>${icon('page-next','next','下一页')}</div>
     </div>
   </main>`;
@@ -199,7 +233,16 @@ const clampIndex=(i,n)=>Math.max(0,Math.min(i,n-1));
 function releaseUrl(){pageAssets.clear()}
 function contents(){
   const b=findBoard(filter),items=rowsOf(filter);
-  modal(b.name,items.map((e,i)=>btn('chapter',`<small>${pad(i+1)}</small><b>${esc(e.title)}</b><small>${names[e.type]}</small>`,'dir-row'+(i===entryIndex?' chosen':''),i)).join('')||'<p>暂无内容</p>',btn('directory','其他板块','outline'));
+  const projects=b.id==='code';
+  const rows=items.map((e,i)=>{
+    const label=category(e),start=projects&&i>0&&category(items[i-1])!==label;
+    const row=`<small>${pad(i+1)}</small><b>${esc(e.title)}</b><small>${label}</small>`;
+    return btn('chapter',row,'dir-row'+(i===entryIndex?' chosen':'')+(start?' group-start':''),i);
+  });
+  const foot=projects?btn('directory',svg('grid',15)+'其他板块'):btn('directory','其他板块','outline');
+  modal(b.name,rows.join('')||'<p>暂无内容</p>',foot,projects?'project-list':'');
+  if(projects)projectAddress();
+  $('.dir-row.chosen',dlg)?.scrollIntoView({block:'nearest'});
 }
 function paging(index,animate=false){
   const box=$('#body-page');if(!box)return;
@@ -207,8 +250,10 @@ function paging(index,animate=false){
   totalPages=Math.max(1,Math.round((box.scrollWidth+64)/step));
   turnIndex=clampIndex(index,totalPages);
   box.scrollTo({left:turnIndex*step,behavior:animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
-  const b=rowsOf(filter),sheets=b.length>1?pad(entryIndex+1)+' · ':'';
-  $('#pagination').textContent=sheets+pad(turnIndex+1)+' / '+pad(totalPages);
+  const b=rowsOf(filter),pages=pad(turnIndex+1)+' / '+pad(totalPages);
+  const counter=$('#pagination');
+  counter.textContent=b.length>1?pad(entryIndex+1)+' / '+pad(b.length)+(totalPages>1?' · '+(turnIndex+1)+'/'+totalPages:''):pages;
+  counter.setAttribute('aria-label', (b.length>1?'第 '+(entryIndex+1)+' 条，共 '+b.length+' 条，':'')+'第 '+(turnIndex+1)+' 页，共 '+totalPages+' 页');
   $('[data-a=page-previous]').disabled=turnIndex===0&&entryIndex===0;
   $('[data-a=page-next]').disabled=turnIndex===totalPages-1&&entryIndex>=b.length-1;
   $('.leaf').classList.toggle('short',totalPages===1);
@@ -247,7 +292,7 @@ function chapter(i,last=false){
   const rows=rowsOf(filter);entryIndex=clampIndex(Number(i),rows.length);
   if(dlg.open)close();
   releaseUrl();$('#body-page').innerHTML=pageBody(rows[entryIndex],findBoard(filter));
-  paging(last?Infinity:0);orbit?.turn();
+  paging(last?Infinity:0);orbit?.turn();projectAddress();
   clearEntry?.();clearEntry=Reveal.start($('.detail'),0,365);
 }
 function turn(dir){
@@ -310,7 +355,7 @@ function jump(page,board=''){
   if(source)shelf.onpointermove=shelf.onpointerdown=shelf.onpointerup=shelf.onpointercancel=null;
   if(page!=='detail')restoreTurn=0;
   close();filter=board;query='';screen=page;
-  render();window.scrollTo(0,0);
+  render();window.scrollTo(0,0);projectAddress();
   if(page==='detail'&&$('.detail')){
     const detail=$('.detail');
     clearEntry=source?Glass.entry(detail,source,selected+1,Art.ink(findBoard(board).cover),dark):Reveal.start(detail,0,420);
@@ -335,7 +380,7 @@ function entriesHTML(items,controls=studio()) {
       <span class="no">${pad(i+1)}</span>${svg(e.type,19)}
       <span class="row-title">${esc(e.title)}</span>
       <span class="from">${esc(findBoard(e.boardId).name)}</span>
-      <span class="kind">${names[e.type]}</span>
+      <span class="kind">${category(e)}</span>
     </button>
     ${controls?icon('edit-entry','edit','编辑内容',e.id)+icon('remove-entry','trash','删除内容',e.id):btn('read',svg('next',15),'icon',e.id,'查看内容')}
   </div>`).join('')||`<div class="empty">${query?'没有匹配的内容，试试其他关键词。':controls?'这里还没有内容。可以写图文，或导入文件和链接。':'这里还没有公开内容。'}</div>`;
@@ -354,9 +399,10 @@ function library() {
       <div id="results">${entriesHTML(rows)}</div>
     </div>
   </main>`;
+  const additions=missingProjects();
   const side=d.boards.map((x,i)=>`<div class="side-row ${x===b?'active':''}">${btn('board-filter',`<i style="--c:${Art.ink(x.cover)}"></i><span>${esc(x.name)}</span><small>${rowsOf(x.id).length}</small>`,'',x.id)}${studio()?icon('edit-board','edit','编辑板块 '+x.name,x.id):''}</div>`).join('');
   return `<div class="inner">${mast(false)}
-  <div class="note-bar">${studio()?'<span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>':btn('home',svg('prev',15)+' 返回首页')}</div>
+  <div class="note-bar"><span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>${additions.length?btn('sync-projects','补入公开项目（'+additions.length+'）','outline'):''}</div>
   <main class="library">
     <aside class="side">
       <div class="side-label">板块 / SECTIONS</div>
@@ -405,7 +451,21 @@ async function commit(next,message) {
   await Vault.save(next); work=next;
   close();render();toast(message);
 }
+function missingProjects(){
+  if(!pub||!work?.boards.some(b=>b.id==='code'))return [];
+  const saved=new Set(work.entries.map(e=>e.id));
+  return pub.entries.filter(e=>e.boardId==='code'&&e.id.startsWith('project-')&&!saved.has(e.id));
+}
+async function addProjects(){
+  const additions=missingProjects();
+  if(!additions.length)return;
+  const entries=work.entries.slice();
+  const at=entries.findIndex(e=>e.id==='github'&&e.boardId==='code');
+  entries.splice(at<0?entries.length:at,0,...structuredClone(additions));
+  await commit({...work,entries},'已补入 '+additions.length+' 条公开项目，原有草稿未变。');
+}
 const actions={
+  'sync-projects':addProjects,
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
   all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,
   'focus-board':id=>focusBoard(data().boards.findIndex(b=>b.id===id)),
@@ -456,12 +516,14 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();openBoard(data().boards[selected].id)
   }
 });
+window.addEventListener('hashchange',followProject);
 async function start(){
   try{
     const res=await fetch('./public.json',{cache:'no-store'});
     if(!res.ok)throw Error('没有找到公开档案。');
     raw=await res.text();pub=await Release.decode(raw);
-    render();setInterval(time,1000);
+    if(!followProject())render();
+    setInterval(time,1000);
   }catch(error){site.innerHTML='<div class="loading"><p>'+esc(error.message)+'</p>'+btn('retry','重新加载','solid')+btn('studio','打开已有本机草稿','outline')+'</div>'}
 }
 

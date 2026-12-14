@@ -302,3 +302,38 @@
  .unfold{perspective:1250px}
  .unfold .lift{width:min(88vw,64dvh)}
 }
+
+/* 项目目录沿用档案编号与纸面留白。长标题在小屏上自然换行。 */
+.detail .page-tools .icon.project-index{width:auto;padding:0 9px;gap:7px;white-space:nowrap;font-size:.88rem}
+.project-list{
+ --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+ border-top-width:2px;
+ background:linear-gradient(120deg,color-mix(in srgb,var(--gold) 5%,transparent),transparent 47%),var(--paper)
+}
+.project-list .modal-h{padding:12px 0}
+.project-list .modal-h h2{font-size:1.28rem}
+.project-list .modal-b{padding-bottom:4px;scrollbar-width:thin}
+.project-list .modal-f{padding:4px 0 6px;gap:18px;border:0}
+.project-list .modal-f:before{content:"";flex:1;height:7px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 6px);opacity:.2;mask-image:linear-gradient(90deg,black,transparent)}
+.project-list .modal-f button{font-size:.83rem;min-height:42px;gap:8px}
+.project-list .dir-row{gap:16px;padding:clamp(9px,calc(4vh - 18px),14px) 12px;text-align:left}
+.project-list .group-start{box-shadow:0 -1px color-mix(in srgb,var(--ink) 22%,transparent)}
+.project-list .dir-row.chosen{background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 13%,transparent),transparent 92%);border-bottom-color:var(--rule)}
+.project-list .dir-row b{font-size:1rem;font-weight:580;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.project-list .dir-row small{flex:none;letter-spacing:.08em;font-size:.79rem}
+.project-list .dir-row small:first-child{font-family:var(--mono)}
+.project-list .dir-row.chosen small:first-child{color:var(--ink);font-weight:700}
+.note-bar:has([data-a=sync-projects]){flex-wrap:wrap;gap:8px 18px}
+.note-bar [data-a=sync-projects]{min-height:36px;padding:7px 12px;font-size:.9rem}
+@media(max-width:700px){
+ .project-list .dir-row{padding:13px 6px;gap:10px}
+ .project-list .dir-row b{font-size:.94rem}
+ .detail .page-tools .icon.project-index{gap:4px;padding:0 6px;font-size:.8rem}
+}
+@media(max-width:389px){
+ .detail .page-tools .icon.project-index{padding:0 5px}
+ .project-index span span{display:none}
+}
+@media(max-width:340px){
+ .detail .page-switch{font-size:.7rem}
+}
