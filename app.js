@@ -54,15 +54,16 @@ function category(e){
 function projectAddress(){
   const item=mode==='public'&&screen==='detail'&&filter==='code'&&rowsOf(filter)[entryIndex];
   const index=mode==='public'&&dlg.open&&dlg.classList.contains('project-list');
-  const board=mode==='public'&&screen==='detail'&&['photography','study'].includes(filter);
+  const board=mode==='public'&&screen==='detail'&&['photography','profile'].includes(filter);
   const hash=board?'#'+filter:index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
-  if(hash===location.hash||(!hash&&!/^#(photography$|study$|projects$|project-)/.test(location.hash)))return;
+  if(hash===location.hash||(!hash&&!/^#(photography$|profile$|study$|projects$|project-)/.test(location.hash)))return;
   try{history.replaceState(history.state,'',location.pathname+location.search+hash)}catch{}
 }
 function followProject(){
   if(!pub||mode!=='public')return false;
-  const hash=location.hash.slice(1);
-  if(['photography','study'].includes(hash)&&findBoard(hash)){
+  // 旧版学院链接现在放在个人介绍里。
+  const hash=location.hash==='#study'?'profile':location.hash.slice(1);
+  if(['photography','profile'].includes(hash)&&findBoard(hash)){
     restoreTurn=0;openBoard(hash);return true;
   }
   const i=pub.boards.findIndex(b=>b.id==='code');
@@ -247,7 +248,31 @@ function viewPhoto(id){
   const at=photos.findIndex(e=>e.id===id);
   if(at>=0)writer.open(photos,at);
 }
+let bioEnglish=false;
+function profileNote(e){
+  // 保留单篇 Markdown 的编辑方式。若改成多块图文，交给常规阅读器完整显示。
+  const body=e.blocks?(e.blocks.length===1&&e.blocks[0].type==='text'?e.blocks[0].body:null):e.body;
+  const parts=body?.split(/^## English[ \t]*\r?$/m);
+  if(!parts||parts.length!==2||parts.some(s=>!s.trim())||e.blob)return '';
+  const language=bioEnglish?'en':'zh-CN';
+  return `<article class="document bio">
+    <div class="by-name"><h1>${esc(e.title)}</h1>${btn('bio-language',bioEnglish?'中文':'English','language')}</div>
+    <div class="prose" lang="${language}">${Reader.render(parts[bioEnglish?1:0])}</div>
+  </article>`;
+}
+function switchBio(){
+  if(filter!=='profile'||!$('.bio'))return;
+  clearEntry?.();clearEntry=null;
+  bioEnglish=!bioEnglish;
+  $('#body-page').innerHTML=profileNote(rowsOf(filter)[entryIndex]);
+  paging(0);
+  $('.bio .language')?.focus({preventScroll:true});
+}
 function pageBody(e,b){
+  if(b.id==='profile'&&e?.id==='welcome'&&e.type==='note'){
+    const content=profileNote(e);
+    if(content)return content;
+  }
   if(b.id==='photography'){
     if(!e)return photoCover(b);
     if(e.type==='image')return photoPage(e);
@@ -510,9 +535,30 @@ function search() {
   if(screen!=='list'){jump('list');}
   $('#query').focus();$('#query').select();
 }
+// 仅在首次读取时替换未改过的内置示例。自建内容、改稿、标星及附件均保留。
+async function refreshDefaults(saved,published){
+  if(!published||!crypto.subtle)return saved;
+  let {entries,boards}=saved;
+  const stock=e=>e.updated===1748308719000&&!e.blocks&&!e.blob&&!e.filename;
+  const old=entries.find(e=>e.id==='welcome'&&e.boardId==='profile'&&e.type==='note'&&!e.url&&stock(e));
+  const current=published.entries.find(e=>e.id==='welcome'&&e.boardId==='profile'&&e.type==='note');
+  if(old&&current&&current.updated>old.updated&&await gitHash(JSON.stringify([old.title,old.body]))==='3f41872a9b646a824758217243f9297af6c112e6'){
+    entries=entries.map(e=>e===old?{...structuredClone(current),star:old.star}:e);
+  }
+  const example=boards.find(b=>b.id==='study'&&b.name==='学习空间'&&b.subtitle==='ACADEMICS'&&b.icon==='book'&&b.cover===2);
+  if(example&&!published.boards.some(b=>b.id==='study')){
+    const rows=entries.filter(e=>e.boardId==='study'),link=rows[0];
+    if(rows.length===1&&link.id==='zje'&&link.type==='link'&&!link.star&&stock(link)&&
+      await gitHash(JSON.stringify([link.title,link.body,link.url]))==='2bb92787f38166f8c7b475d2c69545c5621dedc5'){
+      boards=boards.filter(b=>b!==example);
+      entries=entries.filter(e=>e!==link);
+    }
+  }
+  return {...saved,entries,boards};
+}
 async function edit() {
-  const dest=screen==='detail'&&['study','photography'].includes(filter)?filter:'';
-  if(!work)work=await Vault.load(pub);
+  const dest=screen==='detail'&&['profile','photography'].includes(filter)?filter:'';
+  if(!work)work=await refreshDefaults(await Vault.load(pub),pub);
   await checkSummaries();
   mode='studio';jump('list',dest);
 }
@@ -599,6 +645,7 @@ async function addProjects(){
   await commit({...work,entries},'已补入 '+additions.length+' 条公开项目，原有草稿未变。');
 }
 const actions={
+  'bio-language':switchBio,
   'sync-photography':addPhotography,'sync-projects':addProjects,'update-projects':updateProjects,
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
   all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,

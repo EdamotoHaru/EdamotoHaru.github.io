@@ -410,3 +410,32 @@ dialog.contact-sheet{width:min(860px,94vw)}
  .gallery.vacant .viewfinder{max-height:34dvh}
  .photo-sign h1{font-size:1.25rem}
 }
+
+/* 个人页的语言切换与署名在同一行，正文仍按阅读器的字号和列宽自然分页。 */
+.detail .leaf:has(.bio){top:19%;height:65%;width:min(41vw,47rem)}
+.bio .by-name{display:flex;justify-content:space-between;align-items:center;gap:1em;break-after:avoid;position:relative;padding-bottom:.68em;margin-bottom:1em;border-bottom:1px solid color-mix(in srgb,currentColor 17%,transparent)}
+.bio .by-name:after{content:"";position:absolute;bottom:-1px;left:0;width:2.2em;height:2px;background:var(--accent)}
+.bio .by-name h1{font-size:clamp(2rem,3.1vw,3.9rem);font-weight:600;letter-spacing:.015em;line-height:1.14;margin:0}
+.bio .language{font-size:.86rem;font-weight:520;letter-spacing:.065em;min-height:42px;gap:.72em;padding:0 10px}
+.bio .language:focus-visible{outline-offset:-2px}
+.bio .language:before{content:"";width:6px;height:6px;border:1px solid var(--accent);transform:rotate(45deg)}
+.bio .language:hover:before,.bio .language:focus-visible:before{background:var(--accent)}
+.detail .bio .prose p{line-height:1.8;margin:0 0 .83em;text-wrap:pretty}
+.detail .bio .prose:lang(en) p{line-height:1.62;hyphens:manual}
+.detail .bio .prose p:last-child{margin-bottom:0}
+.bio .prose a{text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--accent) 64%,transparent);font-weight:550}
+.bio .prose a:hover{text-decoration-color:currentColor}
+@media(max-width:970px){.detail .leaf:has(.bio){width:46vw}}
+@media(max-width:760px), (orientation:portrait){
+ .detail .leaf:has(.bio){top:23%;left:9vw;width:82vw;height:62%}
+ .detail .bio .prose p{line-height:1.7;margin-bottom:.74em}
+}
+@media(max-width:500px){
+ .detail .leaf:has(.bio){left:7.5vw;width:85vw;top:21%;height:64%}
+ .bio .by-name{padding-bottom:.45em;margin-bottom:.78em}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .detail .leaf:has(.bio){left:41vw;width:53vw;top:24%;height:58%}
+ .bio .by-name h1{font-size:1.6rem}
+ .bio .by-name{padding:0;margin-bottom:.52em}
+}
