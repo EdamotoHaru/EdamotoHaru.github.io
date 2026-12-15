@@ -54,13 +54,17 @@ function category(e){
 function projectAddress(){
   const item=mode==='public'&&screen==='detail'&&filter==='code'&&rowsOf(filter)[entryIndex];
   const index=mode==='public'&&dlg.open&&dlg.classList.contains('project-list');
-  const hash=index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
-  if(hash===location.hash||(!hash&&!/^#(projects$|project-)/.test(location.hash)))return;
+  const board=mode==='public'&&screen==='detail'&&['photography','study'].includes(filter);
+  const hash=board?'#'+filter:index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
+  if(hash===location.hash||(!hash&&!/^#(photography$|study$|projects$|project-)/.test(location.hash)))return;
   try{history.replaceState(history.state,'',location.pathname+location.search+hash)}catch{}
 }
 function followProject(){
   if(!pub||mode!=='public')return false;
   const hash=location.hash.slice(1);
+  if(['photography','study'].includes(hash)&&findBoard(hash)){
+    restoreTurn=0;openBoard(hash);return true;
+  }
   const i=pub.boards.findIndex(b=>b.id==='code');
   if(i<0||!(hash==='projects'||hash.startsWith('project-')))return false;
   const index=hash==='projects'?0:rowsOf('code').findIndex(e=>e.id===hash);
@@ -201,7 +205,53 @@ function directory(){
     };
   });
 }
+// 空相册只画取景器和山水线稿，不创建占位条目。
+function photoCover(b){
+  const marks=Array.from({length:41},(_,i)=>'M'+(100+i*10)+' 278v'+(i%10===0?10:i%5===0?7:3)).join('');
+  return `<article class="document photo-cover">
+    <svg class="viewfinder" viewBox="0 0 600 304" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35">
+      <defs>
+        <linearGradient id="photo-sun" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="var(--photo-light)" stop-opacity=".65"/><stop offset="1" stop-color="var(--photo-light)" stop-opacity="0"/>
+        </linearGradient>
+        <pattern id="photo-hatch" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(26)">
+          <path d="M0 0V4" opacity=".48" stroke-width="1"/>
+        </pattern>
+      </defs>
+      <path opacity=".58" d="M4 36V5h35M561 5h35v31M596 268v31h-35M39 299H4v-31"/>
+      <path opacity=".2" stroke-dasharray="3 6" d="M17 195H583M390 15V257M20 96H580"/>
+      <circle cx="390" cy="105" r="55" fill="url(#photo-sun)" stroke="var(--photo-light)" stroke-opacity=".45"/>
+      <path opacity=".35" d="M33 187l52-39 24 5 79-58 25 12 23-8 22 15 8-1 55 37 19 4 38-21 9 3 32-19 42 29 44-17 62 45"/>
+      <path opacity=".19" d="M158 140l30-45 5 19 21 12-3 16 39 18M236 99l5 18 15 6 8 12M419 117l-4 15 12 9 9 12"/>
+      <path opacity=".46" d="M29 158l49-23 19 7 13-2 41 23 25-4 39 19 58 17H29Z" fill="url(#photo-hatch)"/>
+      <path opacity=".65" d="M571 124l-33 11-23 17-30-2-12 8-31 4-49 22-51 11h229Z" fill="url(#photo-hatch)"/>
+      <path opacity=".4" d="M49 211h93m8 0h23m-92 8h51m65-12h84m-69 13h32m83-10h78m26 5h93m-84 7h45m-108 9h64m-291 4h37"/>
+      <path stroke="var(--photo-light)" d="M354 203h62m-37 5h20m-29 7h39m-27 5h16m-5 6h7m-15 12h11"/>
+      <path d="M281 144v-10h10m18 0h10v10m0 16v10h-10m-18 0h-10v-10" opacity=".7"/>
+      <path d="M295 152h10m-5-5v10" stroke="var(--photo-light)" stroke-width="2"/>
+      <path d="${marks}" opacity=".45"/><path d="M294 265h12l-6 8z" stroke="none" fill="var(--photo-light)"/>
+    </svg>
+    <div class="photo-sign"><h1>${esc(b.name)}</h1><span>尚未展出</span></div>
+  </article>`;
+}
+function photoPage(e){
+  return `<article class="document photo-print">
+    ${btn('photo-view','<img src="'+pageAssets.url(e.blob)+'" alt="'+esc(e.title)+'">','photo-zoom',e.id,'放大查看 '+e.title)}
+    <h1>${esc(e.title)}</h1>
+    ${e.body?'<div class="prose">'+writer.body(e,pageAssets)+'</div>':''}
+  </article>`;
+}
+function viewPhoto(id){
+  if(studio()||screen!=='detail'||filter!=='photography')return;
+  const photos=rowsOf(filter).filter(e=>e.type==='image').map(e=>({...e,caption:e.title,filename:e.filename||e.title}));
+  const at=photos.findIndex(e=>e.id===id);
+  if(at>=0)writer.open(photos,at);
+}
 function pageBody(e,b){
+  if(b.id==='photography'){
+    if(!e)return photoCover(b);
+    if(e.type==='image')return photoPage(e);
+  }
   if(!e)return '<article class="document"><h1>'+esc(b.name)+'</h1><p>暂无公开内容</p></article>';
   const link=e.type==='link'?`<a class="visit" target="_blank" rel="noopener noreferrer" href="${esc(new URL(e.url).href)}">${svg('link',17)} ${esc(new URL(e.url).host)}</a>`:'';
 
@@ -215,9 +265,10 @@ function pageBody(e,b){
 }
 function detail(){
   const b=findBoard(filter),items=rowsOf(b.id);
-  const menu=b.id==='code'&&items.length>1?btn('contents',svg('menu',17)+'<span><span>项目</span>目录</span>','icon project-index','','项目目录'):icon('contents','menu','本板块目录');
+  const gallery=b.id==='photography';
+  const menu=gallery?btn('contents',svg('grid',17)+'<span>作品目录</span>','icon project-index','','作品目录'):b.id==='code'&&items.length>1?btn('contents',svg('menu',17)+'<span><span>项目</span>目录</span>','icon project-index','','项目目录'):icon('contents','menu','本板块目录');
   entryIndex=clampIndex(entryIndex,items.length);
-  return `<main class="detail ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
+  return `<main class="detail ${gallery?items.length?'gallery':'gallery vacant':''} ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
     ${Orbit.pattern(selected)}
     <div class="head">${btn('home',svg('prev',17)+' '+esc(b.name),'back','', '返回档案架')}${tools()}</div>
     <div class="leaf">
@@ -234,6 +285,15 @@ const clampIndex=(i,n)=>Math.max(0,Math.min(i,n-1));
 function releaseUrl(){pageAssets.clear()}
 function contents(){
   const b=findBoard(filter),items=rowsOf(filter);
+  if(b.id==='photography'&&items.length){
+    const cards=items.map((e,i)=>btn('chapter',`<span>${e.type==='image'?'<img loading="lazy" alt="">':svg(e.type,25)}</span><b>${esc(e.title)}</b>`,'proof'+(entryIndex===i?' chosen':''),i));
+    modal(b.name,'<div class="proofs">'+cards.join('')+'</div>',btn('directory','其他板块','outline'),'contact-sheet');
+    all('.proof',dlg).forEach((card,i)=>{
+      const img=$('img',card);if(img)img.src=modalAssets.url(items[i].blob);
+    });
+    $('.proof.chosen',dlg)?.scrollIntoView({block:'nearest'});
+    return;
+  }
   const projects=b.id==='code';
   const rows=items.map((e,i)=>{
     const label=category(e),start=projects&&i>0&&category(items[i-1])!==label;
@@ -278,7 +338,7 @@ function bindReading(){
   page.addEventListener('load',()=>paging(turnIndex),true);
   page.addEventListener('touchstart',e=>{touch=e.touches.length===1&&e.target.closest('.leaf')?e.touches[0]:null},{passive:true});
   page.addEventListener('touchend',e=>{
-    if(!touch||e.touches.length||e.target.closest('pre,button,a')||getSelection()?.toString())return;
+    if(!touch||e.touches.length||e.target.closest('pre,button:not(.photo-zoom),a')||getSelection()?.toString())return;
     const t=e.changedTouches[0],dx=t.clientX-touch.clientX,dy=t.clientY-touch.clientY;
     if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.45)turn(dx<0?1:-1);
     touch=null;
@@ -406,10 +466,10 @@ function library() {
       <div id="results">${entriesHTML(rows)}</div>
     </div>
   </main>`;
-  const additions=missingProjects(),updates=summaryUpdates();
+  const additions=missingProjects(),updates=summaryUpdates(),photo=missingPhotography();
   const side=d.boards.map((x,i)=>`<div class="side-row ${x===b?'active':''}">${btn('board-filter',`<i style="--c:${Art.ink(x.cover)}"></i><span>${esc(x.name)}</span><small>${rowsOf(x.id).length}</small>`,'',x.id)}${studio()?icon('edit-board','edit','编辑板块 '+x.name,x.id):''}</div>`).join('');
   return `<div class="inner">${mast(false)}
-  <div class="note-bar"><span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>${additions.length?btn('sync-projects','补入公开项目（'+additions.length+'）','outline'):''}${updates.size?btn('update-projects','更新未改过的简介（'+updates.size+'）','outline'):''}</div>
+  <div class="note-bar"><span>本机草稿　/　仅保存在此浏览器，发布后访客可见</span>${photo?btn('sync-photography','补入摄影作品','outline'):''}${additions.length?btn('sync-projects','补入公开项目（'+additions.length+'）','outline'):''}${updates.size?btn('update-projects','更新未改过的简介（'+updates.size+'）','outline'):''}</div>
   <main class="library">
     <aside class="side">
       <div class="side-label">板块 / SECTIONS</div>
@@ -418,7 +478,7 @@ function library() {
     </aside>
     <section class="listing">
       <div class="list-top"><div><small>${esc(b?.subtitle||'CONTENT INDEX')}</small><h1>${esc(b?.name||'全部内容')}</h1></div>
-      ${studio()?`<div class="actions">${btn('new-note',svg('edit',17)+' 写图文','solid')+btn('import',svg('upload',17)+' 导入内容','outline')}</div>`:`<div class="count"><strong>${pad(rows.length)}</strong><small>条内容</small></div>`}</div>
+      ${studio()?`<div class="actions">${btn('new-note',svg('edit',17)+' 写图文','solid')+btn('import',svg('upload',17)+(b?.id==='photography'?' 导入照片':' 导入内容'),'outline')}</div>`:`<div class="count"><strong>${pad(rows.length)}</strong><small>条内容</small></div>`}</div>
       <label class="searchbar">${svg('search',18)}<input id="query" type="search" autocomplete="off" aria-label="检索" placeholder="检索标题、正文或链接" value="${esc(query)}"><kbd>/</kbd></label>
       <div id="results">${entriesHTML(rows)}</div>
     </section>
@@ -451,13 +511,27 @@ function search() {
   $('#query').focus();$('#query').select();
 }
 async function edit() {
+  const dest=screen==='detail'&&['study','photography'].includes(filter)?filter:'';
   if(!work)work=await Vault.load(pub);
   await checkSummaries();
-  mode='studio';jump('list');
+  mode='studio';jump('list',dest);
 }
 async function commit(next,message) {
   await Vault.save(next); work=next;
   close();render();toast(message);
+}
+function missingPhotography(){
+  const board=pub?.boards.find(b=>b.id==='photography');
+  if(!board||!work||work.boards.some(b=>b.id===board.id||b.name===board.name))return null;
+  return board;
+}
+async function addPhotography(){
+  const board=missingPhotography();if(!board)return;
+  const ids=new Set(work.entries.map(e=>e.id));
+  const entries=pub.entries.filter(e=>e.boardId===board.id&&!ids.has(e.id));
+  const next={...work,boards:[...work.boards,{...board}],entries:[...work.entries,...structuredClone(entries)]};
+  await Vault.save(next);work=next;selected=work.boards.length-1;
+  jump('list',board.id);toast('摄影作品已加入本机工作台。');
 }
 function missingProjects(){
   if(!pub||!work?.boards.some(b=>b.id==='code'))return [];
@@ -525,7 +599,7 @@ async function addProjects(){
   await commit({...work,entries},'已补入 '+additions.length+' 条公开项目，原有草稿未变。');
 }
 const actions={
-  'sync-projects':addProjects,'update-projects':updateProjects,
+  'sync-photography':addPhotography,'sync-projects':addProjects,'update-projects':updateProjects,
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
   all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,
   'focus-board':id=>focusBoard(data().boards.findIndex(b=>b.id===id)),
@@ -533,7 +607,7 @@ const actions={
   'open-board':openBoard,chapter:id=>chapter(id),fullscreen:toggleFull,contents,motion,
   'page-previous':()=>turn(-1),'page-next':()=>turn(1),smaller:()=>fontChange(-1),larger:()=>fontChange(1),
   'board-filter':id=>{if(id)selected=data().boards.findIndex(b=>b.id===id);jump('list',id)},
-  read:inspect,
+  read:inspect,'photo-view':viewPhoto,
   attachment:(id,el)=>writer.open(entryOf(id).blocks,Number(el.dataset.part)),
   download:id=>{const e=entryOf(id);download(new Blob([e.blob],{type:'application/octet-stream'}),e.filename||e.title)},
   theme:()=>{if(screen==='detail')restoreTurn=turnIndex;dark=!dark;try{localStorage.setItem('eh-theme',dark?'dark':'light')}catch{}render()}
@@ -633,7 +707,7 @@ function entryForm(type,item,drop=[]) {
   const id=item?.id||'',isUpload=!item&&type==='file';
   files=drop;
   const tabs=type==='note'||item?'':`<div class="method">${btn('import',svg('file',17)+' 本地文件',isUpload?'active':'')+btn('add-link',svg('link',17)+' 网页链接',isUpload?'':'active')}</div>`;
-  const content=isUpload?`<label class="drop" id="drop">${svg('upload',29)}<b>拖入文件或点此选择</b><span>可多选。TXT、Markdown 转成笔记，图片与其他附件保留原文件。</span><input type="file" multiple id="files" aria-label="选择文件"></label><div id="file-list"></div>`:
+  const content=isUpload?`<label class="drop" id="drop">${svg('upload',29)}<b>拖入文件或点此选择</b><span>${filter==='photography'?'可多选 JPG、PNG、WebP、GIF 或 AVIF。照片会保留原文件和拍摄信息，发布前请留意定位。':'可多选。TXT、Markdown 转成笔记，图片与其他附件保留原文件。'}</span><input type="file" multiple id="files" aria-label="选择文件"></label><div id="file-list"></div>`:
     field('标题','title',item?.title,160,'输入标题','autofocus')+
     (type==='link'?field('网址','url',item?.url,4096,'https://','type="url"'):'')+
     (item?.blob?'<div class="filename">'+esc(item.filename)+' · '+size(item.blob.size)+'</div>':'')+
@@ -798,9 +872,11 @@ async function previewSelected(){
 }
 function release(){
   const d=preview.data;
+  const removedBoards=pub.boards.filter(a=>!d.boards.some(b=>a.id===b.id));
   const removed=pub.entries.filter(a=>!d.entries.some(b=>a.id===b.id));
   modal('发布到 GitHub Pages',`<p><b>${d.boards.length} 个板块 · ${d.entries.length} 条内容 · ${size(preview.blob.size)}</b></p>
     <p class="hint">将替换 edamotoharu.github.io 的公开内容。所有人都能查看、下载所选内容和附件。撤下后，历史提交仍会保留。</p>
+    ${removedBoards.length?'<p class="warning">这次将撤下板块「'+removedBoards.map(b=>esc(b.name)).join('」「')+'」。</p>':''}
     ${removed.length?'<p class="warning">这次将撤下 '+removed.length+' 条现有内容。</p>':''}
     <div class="backup"><h3>直接发布</h3>
     <p>使用仅限此仓库、具有 Contents 读写权限的 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub 细粒度令牌</a>。仅发送给 GitHub API，本页不存储令牌。</p>

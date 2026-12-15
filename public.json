@@ -4,7 +4,8 @@
   "boards": [
     {"id":"profile","name":"关于我","subtitle":"PROFILE","icon":"user","cover":1},
     {"id":"study","name":"学习空间","subtitle":"ACADEMICS","icon":"book","cover":2},
-    {"id":"code","name":"代码与项目","subtitle":"PROJECTS","icon":"code","cover":3}
+    {"id":"code","name":"代码与项目","subtitle":"PROJECTS","icon":"code","cover":3},
+    {"id":"photography","name":"摄影作品","subtitle":"PHOTOGRAPHY","icon":"image","cover":4}
   ],
   "entries": [
     {"id":"welcome","boardId":"profile","title":"你好，我是 ZHOU You","type":"note","updated":1748308719000,"body":"我在浙江大学爱丁堡大学联合学院（ZJE）学习。这里是我的个人主页，也是整理学习资料和项目的地方。\n\n## Welcome\nMy name is ZHOU You. I study at the Zhejiang University – University of Edinburgh Institute (ZJE)."},

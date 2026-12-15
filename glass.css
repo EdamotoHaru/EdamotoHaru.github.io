@@ -323,8 +323,8 @@
 .project-list .dir-row small{flex:none;letter-spacing:.08em;font-size:.79rem}
 .project-list .dir-row small:first-child{font-family:var(--mono)}
 .project-list .dir-row.chosen small:first-child{color:var(--ink);font-weight:700}
-.note-bar:has(:is([data-a=sync-projects],[data-a=update-projects])){flex-wrap:wrap;gap:8px 18px}
-.note-bar :is([data-a=sync-projects],[data-a=update-projects]){min-height:36px;padding:7px 12px;font-size:.9rem}
+.note-bar:has(:is([data-a=sync-projects],[data-a=update-projects],[data-a=sync-photography])){flex-wrap:wrap;gap:8px 18px}
+.note-bar :is([data-a=sync-projects],[data-a=update-projects],[data-a=sync-photography]){min-height:36px;padding:7px 12px;font-size:.9rem}
 @media(max-width:700px){
  .project-list .dir-row{padding:13px 6px;gap:10px}
  .project-list .dir-row b{font-size:.94rem}
@@ -371,4 +371,42 @@
  .detail .project-story .prose h2{break-before:auto;margin:1em 0 .55em;padding-bottom:.4em;font-size:1.1em}
  .detail .project-story .prose p{margin-bottom:.62em}
  .detail .project-story .prose p:has(+p:last-child >a){break-inside:avoid}
+}
+
+/* 摄影册。封面是取景器线稿，第一张公开照片替换它，不在相册中占位。 */
+.gallery{--photo-light:#c27e38}
+.dark .gallery{--photo-light:#8fe8d6}
+.gallery.vacant .page-switch,.gallery.vacant .page-tools button:not([data-a=motion]){display:none}
+.gallery.vacant .leaf{height:64%;top:19%}
+.photo-cover{break-inside:avoid}
+.viewfinder{display:block;width:100%;height:auto;max-height:40dvh;overflow:hidden}
+.photo-sign{display:flex;align-items:baseline;justify-content:space-between;gap:1.2rem;margin:clamp(10px,2.5vh,28px) 2px 0}
+.photo-sign h1{font-size:clamp(1.6rem,2.6vw,3rem);line-height:1.32;font-weight:650;letter-spacing:.045em}
+.photo-sign span{flex:none;font-size:.81rem;letter-spacing:.14em;opacity:.77}
+.photo-sign span:before{content:"";display:inline-block;width:5px;height:5px;border:1px solid var(--photo-light);margin-right:9px;vertical-align:.12em}
+.gallery .leaf:has(.photo-print){width:min(74vw,112dvh);left:50%;transform:translateX(-50%);top:18%;height:66%}
+.gallery #body-page:has(.photo-print){container-type:size}
+.photo-print .photo-zoom{width:fit-content;max-width:100%;display:block;cursor:zoom-in;break-inside:avoid;margin:0 auto}
+.photo-zoom img{max-width:100%;max-height:max(18cqh,100cqh - var(--caption,2.5em));object-fit:contain;display:block;box-shadow:0 5px 22px #0d172222}
+.detail .photo-print>h1{border:0;font-size:1.05em;font-weight:580;letter-spacing:.045em;text-align:center;line-height:1.35;margin:.65em 0 0;padding:0;break-before:avoid;break-after:auto}
+.photo-print:has(.prose) .photo-zoom{--caption:5.5em}
+.photo-print .prose{max-width:38em;margin-inline:auto}
+.photo-print .prose p{margin:.5em 0;font-size:.91em;text-align:center}
+dialog.contact-sheet{width:min(860px,94vw)}
+.proofs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,40%),1fr));gap:20px 14px}
+.proof{display:grid;justify-content:stretch;text-align:left;min-width:0;gap:8px}
+.proof span{display:grid;place-items:center;aspect-ratio:3/2;background:var(--panel);color:var(--muted);min-width:0;overflow:hidden}
+.proof img{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+.proof b{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:.92rem;font-weight:550}
+.proof.chosen span,.proof:hover span{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-aspect-ratio:1/1),(max-width:700px) and (min-height:531px){
+ .gallery.vacant .leaf{height:50%;top:34%}
+ .gallery .leaf:has(.photo-print){top:21%;width:88vw;height:65%}
+ .gallery.vacant .viewfinder{max-height:32dvh}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .gallery.vacant .leaf{height:61%;top:19%}
+ .gallery .leaf:has(.photo-print){top:22%;height:60%}
+ .gallery.vacant .viewfinder{max-height:34dvh}
+ .photo-sign h1{font-size:1.25rem}
 }
