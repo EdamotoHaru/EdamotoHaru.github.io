@@ -81,11 +81,13 @@ function followProject(){
   }
   const i=pub.boards.findIndex(b=>b.id==='code');
   if(i<0||!(hash==='projects'||hash.startsWith('project-')))return false;
-  const index=hash==='projects'?0:readingRows('code').findIndex(e=>e.id===hash);
-  if(index<0)return false;
-  selected=i;entryIndex=index;restoreTurn=0;
+  const index=readingRows('code').findIndex(e=>e.id===hash);
+  // 已撤下项目的分享地址仍能打开目录。重新公开同一条目时优先显示正文。
+  const directory=hash==='projects'||(index<0&&['project-essays','project-archive','project-birthday'].includes(hash));
+  if(index<0&&!directory)return false;
+  selected=i;entryIndex=directory?0:index;restoreTurn=0;
   jump('detail','code');
-  if(hash==='projects')contents();
+  if(directory)contents();
   return true;
 }
 function toast(msg) {
@@ -699,6 +701,9 @@ const originalSummaries=new WeakSet();
 async function checkSummaries(){
   if(!pub||!crypto.subtle)return;
   const versions={
+    "1797400875625": {
+      "project-xbat": "e018bbd9e9b84c9a1d2e140e29706ba6532d3fad"
+    },
     "1797400318114": {
       "project-atc": "127fc5818f879ef6c2e13abbfcfbde866b78be6b",
       "project-sea-ad": "150e1dd5202ee0272c249e645bf5c24334963a97",
