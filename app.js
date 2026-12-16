@@ -42,6 +42,12 @@ const studio=()=>mode==='studio';
 const findBoard=(id)=>data().boards.find(b=>b.id===id);
 const rowsOf=id=>data().entries.filter(e=>e.boardId===id);
 const entryOf=id=>data().entries.find(x=>x.id===id);
+// GitHub 主页保留在项目目录下方，只有项目本身参与左右切换。
+const isGitHub=e=>e.boardId==='code'&&e.id==='github'&&e.type==='link';
+function readingRows(id){
+  const rows=rowsOf(id);
+  return id==='code'&&rows.length>1?rows.filter(e=>!isGitHub(e)):rows;
+}
 function category(e){
   if(e.boardId==='code'&&e.type==='note'){
     const text=e.body??e.blocks?.find(p=>p.type==='text')?.body;
@@ -52,7 +58,7 @@ function category(e){
 }
 // 仅为公开条目生成分享地址。预览和本机草稿不把内容标识放进地址栏。
 function projectAddress(){
-  const item=mode==='public'&&screen==='detail'&&filter==='code'&&rowsOf(filter)[entryIndex];
+  const item=mode==='public'&&screen==='detail'&&filter==='code'&&readingRows(filter)[entryIndex];
   const index=mode==='public'&&dlg.open&&dlg.classList.contains('project-list');
   const board=mode==='public'&&screen==='detail'&&['photography','profile'].includes(filter);
   const hash=board?'#'+filter:index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
@@ -68,7 +74,7 @@ function followProject(){
   }
   const i=pub.boards.findIndex(b=>b.id==='code');
   if(i<0||!(hash==='projects'||hash.startsWith('project-')))return false;
-  const index=hash==='projects'?0:rowsOf('code').findIndex(e=>e.id===hash);
+  const index=hash==='projects'?0:readingRows('code').findIndex(e=>e.id===hash);
   if(index<0)return false;
   selected=i;entryIndex=index;restoreTurn=0;
   jump('detail','code');
@@ -194,7 +200,7 @@ try{fontStep=Math.max(-2,Math.min(4,Number(localStorage.getItem('eh-size'))||0))
 paths.pause='M8 5v14M16 5v14';
 paths.play='M6 4l13 8-13 8Z';
 function directory(){
-  const list=data().boards.map((b,i)=>btn('open-board',`<small>${pad(i+1)}</small><b>${esc(b.name)}</b><span>${esc(b.subtitle)}</span><small>${rowsOf(b.id).length} 条</small>`,'dir-row'+(i===selected?' chosen':''),b.id)).join('');
+  const list=data().boards.map((b,i)=>btn('open-board',`<small>${pad(i+1)}</small><b>${esc(b.name)}</b><span>${esc(b.subtitle)}</span><small>${readingRows(b.id).length} 条</small>`,'dir-row'+(i===selected?' chosen':''),b.id)).join('');
   const b=data().boards[selected];
   modal('板块目录',`<div class="collection">${b?btn('model',CaseArt.draw(selected+1,Art.ink(b.cover),dark),'sample',b.id,'360° 检视'):'<div></div>'}<div>${list||'<p>暂无板块</p>'}</div></div>`,'<span class="byline">'+esc(data().profile.subtitle)+'</span>'+btn('all','全部内容','solid'),'catalog');
   if(location.hash==='#projects')projectAddress();
@@ -268,7 +274,29 @@ function switchBio(){
   paging(0);
   $('.bio .language')?.focus({preventScroll:true});
 }
+// 只处理固定格式的项目简介。多块图文或任意自写正文继续交给原来的阅读器。
+function projectBrief(e){
+  if(e.type!=='note'||e.blob)return '';
+  const body=e.blocks?(e.blocks.length===1&&e.blocks[0].type==='text'?e.blocks[0].body:null):e.body;
+  const paras=body?.trim().split(/\r?\n\s*\r?\n/);
+  if(!paras||paras.length<5||!/^(\*\*(科研|课程|软件)\*\*)/.test(paras[0]))return '';
+  const fields=['项目主题','我的工作','项目产出','技术与方法'];
+  const rows=[];
+  for(const [i,key] of fields.entries()){
+    const line=paras[i+1],prefix='**'+key+'**';
+    if(!line.startsWith(prefix)||!line.slice(prefix.length).trim())return '';
+    rows.push('<dt>'+key+'</dt><dd>'+Reader.render(line.slice(prefix.length).trim())+'</dd>');
+  }
+  const more=paras.slice(5).join('\n\n');
+  return '<article class="document project-brief"><h1>'+esc(e.title)+'</h1>'+
+    '<div class="brief-meta">'+Reader.render(paras[0])+'</div><dl>'+rows.join('')+'</dl>'+
+    (more?'<div class="prose brief-links">'+Reader.render(more)+'</div>':'')+'</article>';
+}
 function pageBody(e,b){
+  if(b.id==='code'&&e){
+    const brief=projectBrief(e);
+    if(brief)return brief;
+  }
   if(b.id==='profile'&&e?.id==='welcome'&&e.type==='note'){
     const content=profileNote(e);
     if(content)return content;
@@ -280,8 +308,7 @@ function pageBody(e,b){
   if(!e)return '<article class="document"><h1>'+esc(b.name)+'</h1><p>暂无公开内容</p></article>';
   const link=e.type==='link'?`<a class="visit" target="_blank" rel="noopener noreferrer" href="${esc(new URL(e.url).href)}">${svg('link',17)} ${esc(new URL(e.url).host)}</a>`:'';
 
-  const project=b.id==='code'&&e.id.startsWith('project-')&&e.type==='note';
-  return `<article class="document${project?' project-story':''}">
+  return `<article class="document">
     <h1>${esc(e.title)}</h1>
     ${e.type==='image'?`<button class="zoom" data-a="read" data-id="${e.id}"><img class="image" src="${pageAssets.url(e.blob)}" alt="${esc(e.title)}"></button>`:''}
     <div class="prose">${writer.body(e,pageAssets)}</div>${link}
@@ -289,27 +316,27 @@ function pageBody(e,b){
   </article>`;
 }
 function detail(){
-  const b=findBoard(filter),items=rowsOf(b.id);
+  const b=findBoard(filter),items=readingRows(b.id),projects=b.id==='code';
   const gallery=b.id==='photography';
-  const menu=gallery?btn('contents',svg('grid',17)+'<span>作品目录</span>','icon project-index','','作品目录'):b.id==='code'&&items.length>1?btn('contents',svg('menu',17)+'<span><span>项目</span>目录</span>','icon project-index','','项目目录'):icon('contents','menu','本板块目录');
+  const menu=gallery?btn('contents',svg('grid',17)+'<span>作品目录</span>','icon project-index','','作品目录'):projects&&(items.length>1||rowsOf('code').some(isGitHub))?btn('contents',svg('menu',17)+'<span><span>项目</span>目录</span>','icon project-index','','项目目录'):icon('contents','menu','本板块目录');
   entryIndex=clampIndex(entryIndex,items.length);
-  return `<main class="detail ${gallery?items.length?'gallery':'gallery vacant':''} ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
+  return `<main class="detail ${projects?'projects':''} ${gallery?items.length?'gallery':'gallery vacant':''} ${still?'still':''}" style="--accent:${Art.ink(b.cover)};--zoom:${fontStep}">
     ${Orbit.pattern(selected)}
     <div class="head">${btn('home',svg('prev',17)+' '+esc(b.name),'back','', '返回档案架')}${tools()}</div>
     <div class="leaf">
       <div class="file-index" aria-hidden="true"><small>FILE　${String(selected+1).padStart(3,'0')}</small><small>${esc(b.subtitle)}</small></div>
-      <div id="body-page">${pageBody(items[entryIndex],b)}</div>
+      <div id="body-page"${projects?' role="region" aria-label="项目内容" tabindex="0"':''}>${pageBody(items[entryIndex],b)}</div>
     </div>
     <div class="base">
       <div class="page-tools">${menu}${btn('smaller','A−','icon','','减小字号')}${btn('larger','A+','icon','','放大字号')}${icon('motion',still?'play':'pause',still?'播放背景动效':'暂停背景动效')}</div>
-      <div class="page-switch">${icon('page-previous','prev','上一页')}<span role="status" id="pagination"></span>${icon('page-next','next','下一页')}</div>
+      <div class="page-switch">${icon('page-previous','prev',projects?'上一个项目':'上一页')}<span role="status" id="pagination"></span>${icon('page-next','next',projects?'下一个项目':'下一页')}</div>
     </div>
   </main>`;
 }
 const clampIndex=(i,n)=>Math.max(0,Math.min(i,n-1));
 function releaseUrl(){pageAssets.clear()}
 function contents(){
-  const b=findBoard(filter),items=rowsOf(filter);
+  const b=findBoard(filter),items=readingRows(filter);
   if(b.id==='photography'&&items.length){
     const cards=items.map((e,i)=>btn('chapter',`<span>${e.type==='image'?'<img loading="lazy" alt="">':svg(e.type,25)}</span><b>${esc(e.title)}</b>`,'proof'+(entryIndex===i?' chosen':''),i));
     modal(b.name,'<div class="proofs">'+cards.join('')+'</div>',btn('directory','其他板块','outline'),'contact-sheet');
@@ -325,27 +352,30 @@ function contents(){
     const row=`<small>${pad(i+1)}</small><b>${esc(e.title)}</b><small>${label}</small>`;
     return btn('chapter',row,'dir-row'+(i===entryIndex?' chosen':'')+(start?' group-start':''),i);
   });
-  const foot=projects?btn('directory',svg('grid',15)+'其他板块'):btn('directory','其他板块','outline');
+  const github=projects&&rowsOf(filter).find(isGitHub);
+  const profile=github&&!items.includes(github)?'<a class="project-github" href="'+esc(new URL(github.url).href)+'" target="_blank" rel="noopener noreferrer">'+svg('github',16)+' GitHub ↗</a>':'';
+  const foot=projects?profile+btn('directory',svg('grid',15)+'其他板块'):btn('directory','其他板块','outline');
   modal(b.name,rows.join('')||'<p>暂无内容</p>',foot,projects?'project-list':'');
   if(projects)projectAddress();
   $('.dir-row.chosen',dlg)?.scrollIntoView({block:'nearest'});
 }
 function paging(index,animate=false){
   const box=$('#body-page');if(!box)return;
-  const step=box.getBoundingClientRect().width+64;
-  totalPages=Math.max(1,Math.round((box.scrollWidth+64)/step));
-  turnIndex=clampIndex(index,totalPages);
-  box.scrollTo({left:turnIndex*step,behavior:animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
-  const b=rowsOf(filter),pages=pad(turnIndex+1)+' / '+pad(totalPages);
-  const counter=$('#pagination');
-  const story=box.querySelector('.project-story'),folio=$('.leaf .file-index small+small');
+  const projects=filter==='code',b=readingRows(filter),counter=$('#pagination');
   const position=pad(entryIndex+1)+' / '+pad(b.length);
-  if(story){
-    const label=turnIndex?b[entryIndex].title:findBoard(filter).subtitle;
-    folio.textContent=[label,position].filter(Boolean).join('　·　');
-  }else folio.textContent=findBoard(filter).subtitle||'';
-  counter.textContent=story?'第 '+(turnIndex+1)+' / '+totalPages+' 页':b.length>1?position+(totalPages>1?' · '+(turnIndex+1)+'/'+totalPages:''):pages;
-  counter.setAttribute('aria-label', (b.length>1?'第 '+(entryIndex+1)+' 条，共 '+b.length+' 条，':'')+'第 '+(turnIndex+1)+' 页，共 '+totalPages+' 页');
+  if(projects){
+    turnIndex=0;totalPages=1;
+    counter.textContent=b.length?position:'';
+    counter.setAttribute('aria-label',b.length?'第 '+(entryIndex+1)+' 个项目，共 '+b.length+' 个':'暂无项目');
+  }else{
+    const step=box.getBoundingClientRect().width+64;
+    totalPages=Math.max(1,Math.round((box.scrollWidth+64)/step));
+    turnIndex=clampIndex(index,totalPages);
+    box.scrollTo({left:turnIndex*step,behavior:animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'instant'});
+    const pages=pad(turnIndex+1)+' / '+pad(totalPages);
+    counter.textContent=b.length>1?position+(totalPages>1?' · '+(turnIndex+1)+'/'+totalPages:''):pages;
+    counter.setAttribute('aria-label',(b.length>1?'第 '+(entryIndex+1)+' 条，共 '+b.length+' 条，':'')+'第 '+(turnIndex+1)+' 页，共 '+totalPages+' 页');
+  }
   $('[data-a=page-previous]').disabled=turnIndex===0&&entryIndex===0;
   $('[data-a=page-next]').disabled=turnIndex===totalPages-1&&entryIndex>=b.length-1;
   $('.leaf').classList.toggle('short',totalPages===1);
@@ -370,6 +400,13 @@ function bindReading(){
   },{passive:true});
   page.addEventListener('wheel',e=>{
     if(e.ctrlKey||e.metaKey||dlg.open||document.querySelector('.loupe[open]')||e.target.closest('pre'))return;
+    if(filter==='code'&&Math.abs(e.deltaX)<=1.6*Math.abs(e.deltaY)){
+      if(!box.contains(e.target)&&box.scrollHeight>box.clientHeight){
+        e.preventDefault();
+        box.scrollTop+=e.deltaY*(e.deltaMode===2?box.clientHeight:e.deltaMode?24:1);
+      }
+      return;
+    }
     const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
     if(!delta)return;
     e.preventDefault();
@@ -381,9 +418,10 @@ function bindReading(){
   },{passive:false});
 }
 function chapter(i,last=false){
-  const rows=rowsOf(filter);entryIndex=clampIndex(Number(i),rows.length);
+  const rows=readingRows(filter);entryIndex=clampIndex(Number(i),rows.length);
   if(dlg.open)close();
   releaseUrl();$('#body-page').innerHTML=pageBody(rows[entryIndex],findBoard(filter));
+  if(filter==='code')$('#body-page').scrollTop=0;
   paging(last?Infinity:0);orbit?.turn();projectAddress();
   clearEntry?.();clearEntry=Reveal.start($('.detail'),0,365);
 }
@@ -394,7 +432,7 @@ function turn(dir){
     paging(next,true);orbit?.turn();return;
   }
   const nextEntry=entryIndex+dir;
-  if(nextEntry>=0&&nextEntry<rowsOf(filter).length){chapter(nextEntry,dir<0);return}
+  if(nextEntry>=0&&nextEntry<readingRows(filter).length){chapter(nextEntry,dir<0);return}
 }
 function fontChange(delta){
   fontStep=Math.max(-2,Math.min(4,fontStep+delta));
@@ -511,9 +549,9 @@ function library() {
 }
 function inspect(id) {
   const item=entryOf(id);if(!item)return;
-  if(!studio() && screen==='list'){
+  if(!studio() && screen==='list'&&!isGitHub(item)){
     selected=data().boards.findIndex(b=>b.id===item.boardId);
-    entryIndex=rowsOf(item.boardId).findIndex(e=>e.id===id);
+    entryIndex=readingRows(item.boardId).findIndex(e=>e.id===id);
     jump('detail',item.boardId);return;
   }
   const board=findBoard(item.boardId);
@@ -557,7 +595,7 @@ async function refreshDefaults(saved,published){
   return {...saved,entries,boards};
 }
 async function edit() {
-  const dest=screen==='detail'&&['profile','photography'].includes(filter)?filter:'';
+  const dest=screen==='detail'&&['profile','photography','code'].includes(filter)?filter:'';
   if(!work)work=await refreshDefaults(await Vault.load(pub),pub);
   await checkSummaries();
   mode='studio';jump('list',dest);
@@ -589,6 +627,18 @@ const originalSummaries=new WeakSet();
 async function checkSummaries(){
   if(!pub||!crypto.subtle)return;
   const versions={
+    "1797232797000": {
+      "project-atc": "24d6a08692f6564109f67350f4af470b7d8dd195",
+      "project-sea-ad": "90498183e9e3462781b4646742ff1b8df3103fd5",
+      "project-xbat": "66ff76c7fe20fc799c556ab92cb7f765391cbd2b",
+      "project-bmi3": "a00f380563efca416a443510dabd3dedb0e5f288",
+      "project-ibi1": "10c5dd983ed6b69edd9caa6fd2010b7a01431a30",
+      "project-work-rest": "fa600523f9396a3418b26ab0d7d0c9b482dd6f65",
+      "project-essays": "ee6cc165e9518e60d7511a9f2312e53f71989782",
+      "project-archive": "72c8e5376a6319f7682a1f3386d67dab3200d77c",
+      "project-birthday": "5febc898bbab4b225498c6f4463953e36e2de405",
+      "project-state": "f4a24699070824bea6a17dccaa444e8215886013"
+    },
     "1797229326000": {
       "project-atc": "105b37121426849afb62f42478330c1e96e7fc1a",
       "project-sea-ad": "400bdedbc33065f6cc632285888bd3cdaba0a99c",
@@ -616,7 +666,7 @@ async function checkSummaries(){
   };
   await Promise.all(work.entries.map(async e=>{
     const originals=versions[e.updated];
-    if(!originals||e.boardId!=='code'||e.type!=='note'||e.blocks||e.blob||e.url||!Object.hasOwn(originals,e.id))return;
+    if(!originals||e.boardId!=='code'||e.type!=='note'||e.blocks||e.blob||e.url||e.filename||!Object.hasOwn(originals,e.id))return;
     if(await gitHash(JSON.stringify([e.title,e.body]))===originals[e.id])originalSummaries.add(e);
   }));
 }
@@ -686,6 +736,16 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input,textarea,select'))return;
   if(e.key==='/'){e.preventDefault();search()}
   if(e.key.toLowerCase()==='f'&&$('[data-a=fullscreen]')){e.preventDefault();toggleFull();return}
+  if(screen==='detail'&&filter==='code'){
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();turn(e.key==='ArrowLeft'?-1:1);return;
+    }
+    if(e.key===' '&&e.target.closest('a,button'))return;
+    const box=$('#body-page'),step=box.clientHeight*.85;
+    const offsets={ArrowUp:-44,ArrowDown:44,PageUp:-step,PageDown:step,' ':e.shiftKey?-step:step,Home:-box.scrollHeight,End:box.scrollHeight};
+    if(Object.hasOwn(offsets,e.key)){e.preventDefault();box.scrollTop+=offsets[e.key]}
+    return;
+  }
   if(screen==='detail'&&['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','PageDown','PageUp',' '].includes(e.key)){
     if(e.key===' '&&e.target.closest('a,button'))return;
     e.preventDefault();turn(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)?-1:1);return;
