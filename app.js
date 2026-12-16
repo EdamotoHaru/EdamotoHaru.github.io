@@ -57,14 +57,21 @@ function category(e){
   return names[e.type];
 }
 // 仅为公开条目生成分享地址。预览和本机草稿不把内容标识放进地址栏。
-function projectAddress(){
+function projectAddress(retry=0){
+  clearTimeout(addressRetry);
   const item=mode==='public'&&screen==='detail'&&filter==='code'&&readingRows(filter)[entryIndex];
   const index=mode==='public'&&dlg.open&&dlg.classList.contains('project-list');
   const board=mode==='public'&&screen==='detail'&&['photography','profile'].includes(filter);
   const hash=board?'#'+filter:index?'#projects':item&&item.id.startsWith('project-')?'#'+item.id:'';
   if(hash===location.hash||(!hash&&!/^#(photography$|profile$|study$|projects$|project-)/.test(location.hash)))return;
+  const before=location.hash;
   try{history.replaceState(history.state,'',location.pathname+location.search+hash)}catch{}
+  // 连续切换时浏览器可能暂缓写入地址。只重试当前项，不覆盖手动导航。
+  if(location.hash!==hash&&retry<6){
+    addressRetry=setTimeout(()=>{if(location.hash===before)projectAddress(retry+1)},500*2**retry);
+  }
 }
+let addressRetry;
 function followProject(){
   if(!pub||mode!=='public')return false;
   // 旧版学院链接现在放在个人介绍里。
@@ -254,47 +261,101 @@ function viewPhoto(id){
   const at=photos.findIndex(e=>e.id===id);
   if(at>=0)writer.open(photos,at);
 }
-let bioEnglish=false;
+let english=false;
 function profileNote(e){
   // 保留单篇 Markdown 的编辑方式。若改成多块图文，交给常规阅读器完整显示。
   const body=e.blocks?(e.blocks.length===1&&e.blocks[0].type==='text'?e.blocks[0].body:null):e.body;
   const parts=body?.split(/^## English[ \t]*\r?$/m);
   if(!parts||parts.length!==2||parts.some(s=>!s.trim())||e.blob)return '';
-  const language=bioEnglish?'en':'zh-CN';
+  const language=english?'en':'zh-CN';
   return `<article class="document bio">
-    <div class="by-name"><h1>${esc(e.title)}</h1>${btn('bio-language',bioEnglish?'中文':'English','language')}</div>
-    <div class="prose" lang="${language}">${Reader.render(parts[bioEnglish?1:0])}</div>
+    <div class="by-name"><h1>${esc(e.title)}</h1>${btn('bio-language',english?'中文':'English','language')}</div>
+    <div class="prose" lang="${language}">${Reader.render(parts[english?1:0])}</div>
   </article>`;
 }
 function switchBio(){
   if(filter!=='profile'||!$('.bio'))return;
   clearEntry?.();clearEntry=null;
-  bioEnglish=!bioEnglish;
+  english=!english;
   $('#body-page').innerHTML=profileNote(rowsOf(filter)[entryIndex]);
   paging(0);
   $('.bio .language')?.focus({preventScroll:true});
 }
-// 只处理固定格式的项目简介。多块图文或任意自写正文继续交给原来的阅读器。
-function projectBrief(e){
-  if(e.type!=='note'||e.blob)return '';
-  const body=e.blocks?(e.blocks.length===1&&e.blocks[0].type==='text'?e.blocks[0].body:null):e.body;
-  const paras=body?.trim().split(/\r?\n\s*\r?\n/);
-  if(!paras||paras.length<5||!/^(\*\*(科研|课程|软件)\*\*)/.test(paras[0]))return '';
-  const fields=['项目主题','我的工作','项目产出','技术与方法'];
+// 两种语言保存在同一篇可编辑的笔记里。无法完整解析时保留原文和所有附件。
+function briefCopy(raw,title,en){
+  const paras=raw.trim().split(/\r?\n\s*\r?\n/);
+  if(en)title=paras.shift()?.match(/^###\s+([^\n]+)$/)?.[1]?.trim();
+  const meta=paras.shift(),kind=meta?.match(/^\*\*([^*]+)\*\*/)?.[1];
+  if(!title||!(en?['Research','Coursework','Software']:['科研','课程','软件']).includes(kind))return null;
+  const fields=en?['Focus','My role','Results','Methods']:['项目主题','我的工作','项目产出','技术与方法'];
   const rows=[];
-  for(const [i,key] of fields.entries()){
-    const line=paras[i+1],prefix='**'+key+'**';
-    if(!line.startsWith(prefix)||!line.slice(prefix.length).trim())return '';
-    rows.push('<dt>'+key+'</dt><dd>'+Reader.render(line.slice(prefix.length).trim())+'</dd>');
+  for(const label of fields){
+    const line=paras.shift(),prefix='**'+label+'**';
+    if(!line?.startsWith(prefix))return null;
+    const text=line.slice(prefix.length).trim();
+    if(!text)return null;
+    rows.push([label,text]);
   }
-  const more=paras.slice(5).join('\n\n');
-  return '<article class="document project-brief"><h1>'+esc(e.title)+'</h1>'+
-    '<div class="brief-meta">'+Reader.render(paras[0])+'</div><dl>'+rows.join('')+'</dl>'+
-    (more?'<div class="prose brief-links">'+Reader.render(more)+'</div>':'')+'</article>';
+  return {title,meta,kind,rows,more:paras.join('\n\n')};
+}
+function briefCopies(e){
+  if(e?.type!=='note'||e.boardId!=='code'||e.blob)return null;
+  const body=e.blocks?(e.blocks.length===1&&e.blocks[0].type==='text'?e.blocks[0].body:null):e.body;
+  const parts=body?.split(/^## English[ \t]*\r?$/m);
+  if(!parts||parts.length>2)return null;
+  const zh=briefCopy(parts[0],e.title,false);
+  const en=parts.length===2?briefCopy(parts[1],null,true):null;
+  return zh&&(parts.length===1||en)?{zh,en}:null;
+}
+function projectLanguage(en){
+  return btn('project-language',en?'中文':'English','language');
+}
+function projectBrief(e,preferEnglish){
+  const copies=briefCopies(e);
+  if(!copies)return '';
+  const en=!!(preferEnglish&&copies.en),copy=en?copies.en:copies.zh;
+  const rows=copy.rows.map(([label,text])=>'<dt>'+label+'</dt><dd>'+Reader.render(text)+'</dd>');
+  const toggle=copies.en?projectLanguage(en):'';
+  return '<article class="document project-brief" lang="'+(en?'en':'zh-CN')+'">'+
+    '<div class="brief-title"><h1>'+esc(copy.title)+'</h1>'+toggle+'</div>'+
+    '<div class="brief-meta">'+Reader.render(copy.meta)+'</div><dl>'+rows.join('')+'</dl>'+
+    (copy.more?'<div class="prose brief-links">'+Reader.render(copy.more)+'</div>':'')+'</article>';
+}
+function projectLabels(){
+  const menu=$('.projects .project-index'),heading=$('.projects .back'),b=findBoard(filter);
+  const label=english?'Project index':'项目目录';
+  if(menu){
+    menu.innerHTML=svg('menu',17)+(english?'<span><span>Project </span>index</span>':'<span><span>项目</span>目录</span>');
+    menu.title=label;menu.setAttribute('aria-label',label);
+  }
+  if(heading){
+    heading.innerHTML=svg('prev',17)+' '+esc(english&&b.name==='代码与项目'?'Projects':b.name);
+    heading.title=english?'Back to archive':'返回档案架';
+    heading.setAttribute('aria-label',heading.title);
+  }
+  for(const [key,en,zh] of [['page-previous','Previous project','上一个项目'],['page-next','Next project','下一个项目']]){
+    const control=$('[data-a='+key+']');
+    control.title=english?en:zh;
+    control.setAttribute('aria-label',control.title);
+  }
+  $('#body-page').setAttribute('aria-label',english?'Project details':'项目内容');
+}
+function switchProjectLanguage(){
+  if(filter!=='code'||screen!=='detail')return;
+  const inIndex=dlg.open&&dlg.classList.contains('project-list');
+  const box=$('#body-page'),e=readingRows(filter)[entryIndex];
+  if(!inIndex&&!briefCopies(e)?.en)return;
+  clearEntry?.();clearEntry=null;
+  english=!english;
+  const brief=projectBrief(e,english);
+  if(brief){box.innerHTML=brief;box.scrollTop=0}
+  projectLabels();paging(0);
+  if(inIndex)contents();else projectAddress();
+  $('.language',inIndex?dlg:box)?.focus({preventScroll:true});
 }
 function pageBody(e,b){
   if(b.id==='code'&&e){
-    const brief=projectBrief(e);
+    const brief=projectBrief(e,english);
     if(brief)return brief;
   }
   if(b.id==='profile'&&e?.id==='welcome'&&e.type==='note'){
@@ -346,16 +407,24 @@ function contents(){
     $('.proof.chosen',dlg)?.scrollIntoView({block:'nearest'});
     return;
   }
-  const projects=b.id==='code';
+  const projects=b.id==='code',en=projects&&english;
+  let bilingual=false;
   const rows=items.map((e,i)=>{
+    const copy=projects&&briefCopies(e)?.en;
+    if(copy)bilingual=true;
     const label=category(e),start=projects&&i>0&&category(items[i-1])!==label;
-    const row=`<small>${pad(i+1)}</small><b>${esc(e.title)}</b><small>${label}</small>`;
+    const row=`<small>${pad(i+1)}</small><b>${esc(en&&copy?copy.title:e.title)}</b><small>${esc(en&&copy?copy.kind:label)}</small>`;
     return btn('chapter',row,'dir-row'+(i===entryIndex?' chosen':'')+(start?' group-start':''),i);
   });
   const github=projects&&rowsOf(filter).find(isGitHub);
   const profile=github&&!items.includes(github)?'<a class="project-github" href="'+esc(new URL(github.url).href)+'" target="_blank" rel="noopener noreferrer">'+svg('github',16)+' GitHub ↗</a>':'';
-  const foot=projects?profile+btn('directory',svg('grid',15)+'其他板块'):btn('directory','其他板块','outline');
-  modal(b.name,rows.join('')||'<p>暂无内容</p>',foot,projects?'project-list':'');
+  const foot=projects?profile+btn('directory',svg('grid',15)+(en?'Other sections':'其他板块')):btn('directory','其他板块','outline');
+  modal(en&&b.name==='代码与项目'?'Projects':b.name,rows.join('')||'<p>暂无内容</p>',foot,projects?'project-list':'');
+  if(bilingual)$('#dialog-title',dlg).insertAdjacentHTML('afterend',projectLanguage(en));
+  if(en){
+    const close=$('[data-a=close]',dlg);
+    close.title='Close';close.setAttribute('aria-label','Close');
+  }
   if(projects)projectAddress();
   $('.dir-row.chosen',dlg)?.scrollIntoView({block:'nearest'});
 }
@@ -366,7 +435,7 @@ function paging(index,animate=false){
   if(projects){
     turnIndex=0;totalPages=1;
     counter.textContent=b.length?position:'';
-    counter.setAttribute('aria-label',b.length?'第 '+(entryIndex+1)+' 个项目，共 '+b.length+' 个':'暂无项目');
+    counter.setAttribute('aria-label',english?'Project '+(entryIndex+1)+' of '+b.length:b.length?'第 '+(entryIndex+1)+' 个项目，共 '+b.length+' 个':'暂无项目');
   }else{
     const step=box.getBoundingClientRect().width+64;
     totalPages=Math.max(1,Math.round((box.scrollWidth+64)/step));
@@ -385,6 +454,7 @@ function paging(index,animate=false){
 function bindReading(){
   const page=$('.detail'),box=$('#body-page');
   orbit=Orbit.animate(page);
+  if(filter==='code')projectLabels();
   paging(restoreTurn);restoreTurn=0;
   let touch,wheel=0,lastWheel=0;
   readingObserver=new ResizeObserver(()=>{if(page.isConnected)paging(turnIndex)});
@@ -505,15 +575,17 @@ async function toggleFull(){
 }
 
 function entriesHTML(items,controls=studio()) {
-  return items.map((e,i)=>`<div class="row">
+  return items.map((e,i)=>{
+    const copy=!controls&&english&&briefCopies(e)?.en;
+    return `<div class="row">
     <button type="button" data-a="read" data-id="${e.id}" class="record">
       <span class="no">${pad(i+1)}</span>${svg(e.type,19)}
-      <span class="row-title">${esc(e.title)}</span>
+      <span class="row-title">${esc(copy?.title||e.title)}</span>
       <span class="from">${esc(findBoard(e.boardId).name)}</span>
-      <span class="kind">${category(e)}</span>
+      <span class="kind">${esc(copy?.kind||category(e))}</span>
     </button>
     ${controls?icon('edit-entry','edit','编辑内容',e.id)+icon('remove-entry','trash','删除内容',e.id):btn('read',svg('next',15),'icon',e.id,'查看内容')}
-  </div>`).join('')||`<div class="empty">${query?'没有匹配的内容，试试其他关键词。':controls?'这里还没有内容。可以写图文，或导入文件和链接。':'这里还没有公开内容。'}</div>`;
+  </div>`}).join('')||`<div class="empty">${query?'没有匹配的内容，试试其他关键词。':controls?'这里还没有内容。可以写图文，或导入文件和链接。':'这里还没有公开内容。'}</div>`;
 }
 function results() {
   const word=query.trim().toLowerCase();
@@ -627,6 +699,18 @@ const originalSummaries=new WeakSet();
 async function checkSummaries(){
   if(!pub||!crypto.subtle)return;
   const versions={
+    "1797400318114": {
+      "project-atc": "127fc5818f879ef6c2e13abbfcfbde866b78be6b",
+      "project-sea-ad": "150e1dd5202ee0272c249e645bf5c24334963a97",
+      "project-xbat": "a9539ded2f291103bc72226c809151be649cdee8",
+      "project-bmi3": "51b54c7abb335244866ae554405f98b447115754",
+      "project-ibi1": "71de3fafc4b57c049eb5fab2edc32f8f642bdbd9",
+      "project-work-rest": "275ec78c204ecc47797097197bc9fa8ff13b222a",
+      "project-essays": "80b8c115af706fd5487a778bcbfc26d8c375e48f",
+      "project-archive": "c9401abe8ee02a586730a9940a333de727b17d6e",
+      "project-birthday": "0533fbfba7c1baa4961c7a6e17f7dfc4b8e1da8b",
+      "project-state": "bd37106c5ef3ddce3ee9c879833d6a21471b2b73"
+    },
     "1797232797000": {
       "project-atc": "24d6a08692f6564109f67350f4af470b7d8dd195",
       "project-sea-ad": "90498183e9e3462781b4646742ff1b8df3103fd5",
@@ -695,7 +779,7 @@ async function addProjects(){
   await commit({...work,entries},'已补入 '+additions.length+' 条公开项目，原有草稿未变。');
 }
 const actions={
-  'bio-language':switchBio,
+  'bio-language':switchBio,'project-language':switchProjectLanguage,
   'sync-photography':addPhotography,'sync-projects':addProjects,'update-projects':updateProjects,
   home:()=>{if(studio()){if(!pub){location.reload();return}mode='public';selected=0}jump('home')},
   all:()=>jump('list'),studio:edit,search,close:dismiss,directory,model:inspectModel,
